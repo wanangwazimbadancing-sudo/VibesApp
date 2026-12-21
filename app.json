@@ -1,6 +1,6 @@
 {
   "expo": {
-    "scheme": "NaaApp",
+    "scheme": "naaapp",
     "name": "NaaApp",
     "slug": "NaaApp",
     "version": "1.0.0",
@@ -43,7 +43,8 @@
           "image": "./assets/splash-wordmark.png",
           "imageWidth": 280
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
