@@ -1,2089 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { CameraView, useCameraPermissions } from "expo-camera";
-import { useVideoPlayer, VideoView } from "expo-video";
-import { Alert,Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
-import {SafeAreaView,useSafeAreaInsets} from "react-native-safe-area-context";
-
-const BRAND_COLOR = "#000000";
-
-const liveVideos = [
-  require("../assets/Clothes.mp4"),
-  require("../assets/Game.mp4"),
-  require("../assets/Studio.mp4"),
-];
-
-const liveThumbnails = [
-  require("../assets/live-home.jpg"),
-  require("../assets/store-desktop.jpg"),
-  require("../assets/store-electronics.jpg"),
-];
-
-const liveTrades = [
-  {
-    id: 1,
-    host: "Wanangwa zimba",
-    viewers: 248,
-    language: "English",
-    productId: 1,
-  },
-  {
-    id: 2,
-    host: "Wanangwa omega zimba",
-    viewers: 132,
-    language: "English",
-    productId: 2,
-  },
-  {
-    id: 3,
-    host: "Happy zimba",
-    viewers: 876,
-    language: "English",
-    productId: 3,
-  },
-  {
-    id: 4,
-    host: "J cole",
-    viewers: 94,
-    language: "English",
-    productId: 4,
-  },
-  {
-    id: 5,
-    host: "Morgan Reed",
-    viewers: 521,
-    language: "English",
-    productId: 5,
-  },
-  {
-    id: 6,
-    host: "Casey Rivera",
-    viewers: 307,
-    language: "English",
-    productId: 6,
-  },
-  {
-    id: 7,
-    host: "Riley Chen",
-    viewers: 116,
-    language: "English",
-    productId: 1,
-  },
-  {
-    id: 8,
-    host: "Avery Brooks",
-    viewers: 403,
-    language: "English",
-    productId: 2,
-  },
-].map((trade, index) => ({
-  ...trade,
-  video: liveVideos[index % liveVideos.length],
-  thumbnail: liveThumbnails[index % liveThumbnails.length],
-}));
-
-const stores = [
-  {
-    id: 1,
-    name: "Everyday Tech",
-    location: "Featured electronics",
-    image: require("../assets/store-electronics.jpg"),
-  },
-  {
-    id: 2,
-    name: "The Work Space",
-    location: "Home and office",
-    image: require("../assets/store-desktop.jpg"),
-  },
-  {
-    id: 3,
-    name: "Born to Win",
-    location: "Featured collection",
-    image: require("../assets/store-winner.jpg"),
-  },
-];
-
-const storeProducts = [
-  {
-    id: 1,
-    title: "Modern home",
-    category: "Home and lifestyle",
-    price: 250,
-    image: require("../assets/store-home.jpg"),
-  },
-  {
-    id: 2,
-    title: "Workspace setup",
-    category: "Technology",
-    price: 450,
-    image: require("../assets/store-desktop.jpg"),
-  },
-  {
-    id: 3,
-    title: "Motivation",
-    category: "Lifestyle",
-    price: 25,
-    image: require("../assets/store-winner.jpg"),
-  },
-  {
-    id: 4,
-    title: "Anime artwork",
-    category: "Art and design",
-    price: 35,
-    image: require("../assets/store-anime.jpg"),
-  },
-  {
-    id: 5,
-    title: "Tech collection",
-    category: "Technology",
-    price: 120,
-    image: require("../assets/store-electronics.jpg"),
-  },
-  {
-    id: 6,
-    title: "City view",
-    category: "Photography",
-    price: 75,
-    image: require("../assets/store-city.jpg"),
-  },
-];
-
-const storePriceRanges = [
-  { value: "all", label: "All items", min: 0, max: 500 },
-  { value: "under-50", label: "Under $50", min: 0, max: 49 },
-  { value: "50-99", label: "$50 - $99", min: 50, max: 99 },
-  { value: "100-249", label: "$100 - $249", min: 100, max: 249 },
-  { value: "250-plus", label: "$250+", min: 250, max: 500 },
-];
-
-const initialSearchHistory = [
-  "Hoodies",
-  "Trousers for men",
-  "Blue jeans",
-  "Watches for women",
-];
-
-const storeCategories = [
-  { value: "all", label: "All" },
-  { value: "Home and lifestyle", label: "Home" },
-  { value: "Technology", label: "Tech" },
-  { value: "Lifestyle", label: "Lifestyle" },
-  { value: "Art and design", label: "Art" },
-  { value: "Photography", label: "Photo" },
-];
-
-const tabs = [
-  { label: "Home", icon: "home-outline", activeIcon: "home" },
-  { label: "Search", icon: "search" },
-  { label: "Store", icon: "albums-outline" },
-  { label: "Profile", icon: "person-circle-outline" },
-];
-
-function SectionTitle({ children, action }) {
-  return (
-    <View style={styles.sectionHeading}>
-      <Text style={styles.sectionTitle}>{children}</Text>
-      {action}
-    </View>
-  );
-}
-
-function LoopingVideo({ source, style }) {
-  const player = useVideoPlayer(source, (videoPlayer) => {
-    videoPlayer.loop = true;
-    videoPlayer.muted = true;
-  });
-
-  useEffect(() => {
-    player.play();
-    return () => player.pause();
-  }, [player]);
-
-  return (
-    <VideoView
-      player={player}
-      style={style}
-      contentFit="cover"
-      nativeControls={false}
-      pointerEvents="none"
-    />
-  );
-}
-
-function LiveCard({ trade, isActive, onPress }) {
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [isSubscribed, setIsSubscribed] = useState(false);
-  const [subscriptionAmount, setSubscriptionAmount] = useState(null);
-  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] =
-    useState(subscriptionPlans[1].id);
-  const [billingCycle, setBillingCycle] = useState("Annual");
-  const [isSubscriptionDialogVisible, setIsSubscriptionDialogVisible] =
-    useState(false);
-  const subscriptionSheetTranslateY = useRef(new Animated.Value(420)).current;
-  const initials = trade.host
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  const openSubscriptionDialog = () => {
-    if (subscriptionAmount) {
-      const subscribedPlan = subscriptionPlans.find(
-        (plan) => plan.monthlyPrice === subscriptionAmount,
-      );
-      if (subscribedPlan) setSelectedSubscriptionPlan(subscribedPlan.id);
-    }
-    subscriptionSheetTranslateY.setValue(420);
-    setIsSubscriptionDialogVisible(true);
-  };
-
-  const closeSubscriptionDialog = useCallback(() => {
-    Animated.timing(subscriptionSheetTranslateY, {
-      toValue: 420,
-      duration: 180,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setIsSubscriptionDialogVisible(false);
-    });
-  }, [subscriptionSheetTranslateY]);
-
-  const confirmSubscription = () => {
-    const plan = subscriptionPlans.find(
-      (item) => item.id === selectedSubscriptionPlan,
-    );
-    setSubscriptionAmount(plan.monthlyPrice);
-    setIsSubscribed(true);
-    closeSubscriptionDialog();
-  };
-
-  useEffect(() => {
-    if (!isSubscriptionDialogVisible) return undefined;
-
-    const animation = Animated.spring(subscriptionSheetTranslateY, {
-      toValue: 0,
-      damping: 24,
-      stiffness: 180,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [isSubscriptionDialogVisible, subscriptionSheetTranslateY]);
-
-  const subscriptionPanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onMoveShouldSetPanResponder: (_event, gestureState) =>
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderMove: (_event, gestureState) => {
-          subscriptionSheetTranslateY.setValue(Math.max(0, gestureState.dy));
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
-            closeSubscriptionDialog();
-            return;
-          }
-
-          Animated.spring(subscriptionSheetTranslateY, {
-            toValue: 0,
-            damping: 24,
-            stiffness: 180,
-            useNativeDriver: true,
-          }).start();
-        },
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderTerminate: () => {
-          Animated.spring(subscriptionSheetTranslateY, {
-            toValue: 0,
-            damping: 24,
-            stiffness: 180,
-            useNativeDriver: true,
-          }).start();
-        },
-      }),
-    [closeSubscriptionDialog, subscriptionSheetTranslateY],
-  );
-
-  return (
-    <View style={styles.liveCard}>
-      <View style={styles.liveImage}>
-        <Image
-          source={trade.thumbnail}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-        />
-        {isActive ? (
-          <LoopingVideo source={trade.video} style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={styles.imageShade} pointerEvents="none" />
-        <Text
-          style={[styles.liveBadge, styles.liveCardBadge]}
-          pointerEvents="none"
-        >
-          LIVE
-        </Text>
-        <View style={styles.livePlayIndicator} pointerEvents="none">
-          <View style={styles.livePlayCircle}>
-            <Ionicons name="play" size={22} color="#ffffff" />
-          </View>
-        </View>
-        <View style={styles.viewerBadge} pointerEvents="none">
-          <Ionicons name="eye-outline" size={14} color="#ffffff" />
-          <Text style={styles.viewerText}>{trade.viewers.toLocaleString()} viewers</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Watch ${trade.host}'s live video and comments`}
-          onPress={onPress}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
-      <View style={styles.liveDetails}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Watch ${trade.host}'s live video and comments`}
-          onPress={onPress}
-        >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-        </Pressable>
-        <View style={styles.liveCopy}>
-          <View style={styles.liveHostRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Watch ${trade.host}'s live video and comments`}
-              onPress={onPress}
-              style={styles.liveHostButton}
-            >
-              <Text numberOfLines={1} style={styles.liveTitle}>
-                {trade.host}
-              </Text>
-            </Pressable>
-            <View style={styles.liveActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: isFollowing }}
-                onPress={() => setIsFollowing((current) => !current)}
-                style={styles.liveActionButton}
-              >
-                <Ionicons name="person-add-outline" size={12} color="#18181b" />
-                <Text style={styles.liveActionText}>
-                  {isFollowing ? "Following" : "Follow"}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSubscribed }}
-                onPress={openSubscriptionDialog}
-                style={[styles.liveActionButton, styles.subscribeButton]}
-              >
-                <Ionicons
-                  name="notifications-outline"
-                  size={12}
-                  color="#ffffff"
-                />
-                <Text
-                  style={[styles.liveActionText, styles.subscribeButtonText]}
-                >
-                  {isSubscribed ? "Subscribed" : "Subscribe"}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-          <View style={styles.chipRow}>
-            <Text style={styles.chip}>Live trade</Text>
-            <Text style={styles.chip}>{trade.language}</Text>
-          </View>
-        </View>
-      </View>
-      <Modal
-        visible={isSubscriptionDialogVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={closeSubscriptionDialog}
-      >
-        <View style={styles.subscriptionModalOverlay}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close subscription dialog"
-            onPress={closeSubscriptionDialog}
-            style={StyleSheet.absoluteFill}
-          />
-          <Animated.View
-            style={[
-              styles.subscriptionDialog,
-              {
-                transform: [{ translateY: subscriptionSheetTranslateY }],
-              },
-            ]}
-            {...subscriptionPanResponder.panHandlers}
-          >
-            <View style={styles.subscriptionDialogHeader}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close subscription plans"
-                onPress={closeSubscriptionDialog}
-                style={styles.subscriptionBackButton}
-              >
-                <Ionicons name="arrow-back" size={20} color="#18181b" />
-              </Pressable>
-              <View style={styles.subscriptionBillingToggle}>
-                {["Annual", "Monthly"].map((cycle) => (
-                  <Pressable
-                    key={cycle}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: billingCycle === cycle }}
-                    onPress={() => setBillingCycle(cycle)}
-                    style={[
-                      styles.subscriptionBillingOption,
-                      billingCycle === cycle &&
-                        styles.subscriptionBillingOptionSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.subscriptionBillingText,
-                        billingCycle === cycle &&
-                          styles.subscriptionBillingTextSelected,
-                      ]}
-                    >
-                      {cycle}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-            <Text style={styles.subscriptionDialogTitle}>Pricing</Text>
-
-            <ScrollView
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.subscriptionPlanList}
-            >
-              {subscriptionPlans.map((plan) => {
-                const isSelected = selectedSubscriptionPlan === plan.id;
-                const price =
-                  billingCycle === "Annual"
-                    ? plan.annualPrice
-                    : plan.monthlyPrice;
-                return (
-                  <Pressable
-                    key={plan.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: isSelected }}
-                    onPress={() => setSelectedSubscriptionPlan(plan.id)}
-                    style={[
-                      styles.subscriptionPlanCard,
-                      isSelected && styles.subscriptionPlanCardSelected,
-                      isSelected &&
-                        plan.id === "talent" &&
-                        styles.subscriptionPlanCardDark,
-                    ]}
-                  >
-                    {plan.badge ? (
-                      <View style={styles.subscriptionPlanBadge}>
-                        <Text style={styles.subscriptionPlanBadgeText}>
-                          {plan.badge}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {plan.popular ? (
-                      <View style={styles.subscriptionPopularBadge}>
-                        <Text style={styles.subscriptionPopularText}>Popular</Text>
-                      </View>
-                    ) : null}
-                    <Text
-                      style={[
-                        styles.subscriptionPlanName,
-                        isSelected &&
-                          plan.id === "talent" &&
-                          styles.subscriptionTextLight,
-                      ]}
-                    >
-                      {plan.name}
-                    </Text>
-                    <View style={styles.subscriptionPriceRow}>
-                      <Text
-                        style={[
-                          styles.subscriptionPrice,
-                          isSelected &&
-                            plan.id === "talent" &&
-                            styles.subscriptionTextLight,
-                        ]}
-                      >
-                        ${price}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.subscriptionPriceMeta,
-                          isSelected &&
-                            plan.id === "talent" &&
-                            styles.subscriptionTextLight,
-                        ]}
-                      >
-                        / month (USD){"\n"}
-                        {billingCycle === "Annual"
-                          ? `$${plan.monthlyPrice * 12} billed yearly`
-                          : "$0 billed monthly"}
-                      </Text>
-                    </View>
-                    {plan.description ? (
-                      <Text
-                        style={[
-                          styles.subscriptionPlanDescription,
-                          isSelected &&
-                            plan.id === "talent" &&
-                            styles.subscriptionTextLight,
-                        ]}
-                      >
-                        {plan.description}
-                      </Text>
-                    ) : null}
-                    <View style={styles.subscriptionFeatureList}>
-                      {plan.features.map((feature) => (
-                        <View key={feature} style={styles.subscriptionFeature}>
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={18}
-                            color="#b5d52a"
-                          />
-                          <Text
-                            style={[
-                              styles.subscriptionFeatureText,
-                              isSelected &&
-                                plan.id === "talent" &&
-                                styles.subscriptionTextLight,
-                            ]}
-                          >
-                            {feature}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={confirmSubscription}
-                      style={styles.subscriptionConfirmButton}
-                    >
-                      <Text style={styles.subscriptionConfirmButtonText}>
-                        {isSubscribed ? "Update plan" : "Start 7-days Free Trial"}
-                      </Text>
-                    </Pressable>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Animated.View>
-        </View>
-      </Modal>
-    </View>
-  );
-}
-
-function LiveTradeScreen({
-  trade,
-  product,
-  onClose,
-  onPurchase,
-  onNavigateTrade,
-  insets,
-}) {
-  const [comments, setComments] = useState([
-    {
-      id: "1",
-      author: "Vibes Creator",
-      message: `Welcome to ${trade.host}'s live trade!`,
-    },
-    {
-      id: "2",
-      author: "Mia",
-      message: "Love this, can you show us more details?",
-    },
-    {
-      id: "3",
-      author: "Jordan",
-      message: "Where can I find this in the store?",
-    },
-  ]);
-  const [commentText, setCommentText] = useState("");
-  const [reactionBursts, setReactionBursts] = useState([]);
-  const [isPaused, setIsPaused] = useState(false);
-  const commentsScrollRef = useRef(null);
-  const nextReactionId = useRef(0);
-  const player = useVideoPlayer(trade.video, (videoPlayer) => {
-    videoPlayer.loop = true;
-    videoPlayer.muted = false;
-  });
-
-  const togglePlayback = () => {
-    if (isPaused) {
-      player.play();
-      setIsPaused(false);
-    } else {
-      player.pause();
-      setIsPaused(true);
-    }
-  };
-
-  useEffect(() => {
-    player.play();
-    return () => player.pause();
-  }, [player]);
-
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        onClose();
-        return true;
-      },
-    );
-
-    return () => subscription.remove();
-  }, [onClose]);
-
-  const streamSwipeResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
-          Math.abs(gestureState.dy) > 18 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderRelease: (_event, gestureState) => {
-          if (gestureState.dy < -60 || gestureState.vy < -0.5) {
-            onNavigateTrade(1);
-          } else if (gestureState.dy > 60 || gestureState.vy > 0.5) {
-            onNavigateTrade(-1);
-          }
-        },
-      }),
-    [onNavigateTrade],
-  );
-
-  const submitComment = () => {
-    const message = commentText.trim();
-    if (!message) return;
-
-    setComments((current) => [
-      ...current,
-      {
-        id: String(Date.now()),
-        author: "You",
-        message,
-      },
-    ]);
-    setCommentText("");
-  };
-
-  const sendReaction = (emoji) => {
-    const reactions = Array.from({ length: 3 }, (_, index) => ({
-      id: nextReactionId.current++,
-      animation: new Animated.Value(0),
-      offset: index * 12,
-      emoji,
-    }));
-
-    setReactionBursts((current) => [...current, ...reactions]);
-    reactions.forEach(({ id, animation }, index) => {
-      Animated.sequence([
-        Animated.delay(index * 90),
-        Animated.timing(animation, {
-          toValue: 1,
-          duration: 1050,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setReactionBursts((current) =>
-          current.filter((reaction) => reaction.id !== id),
-        );
-      });
-    });
-  };
-
-  return (
-    <View style={styles.watchScreen} {...streamSwipeResponder.panHandlers}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isPaused ? "Play live video" : "Pause live video"}
-        onPress={togglePlayback}
-        style={StyleSheet.absoluteFill}
-      />
-      {isPaused ? (
-        <View pointerEvents="none" style={styles.watchPausedIndicator}>
-          <Ionicons name="play" size={28} color="#ffffff" />
-        </View>
-      ) : null}
-      <View style={styles.watchShadeBottom} pointerEvents="none">
-        {[0.02, 0.05, 0.09, 0.15, 0.23, 0.32, 0.42, 0.52].map(
-          (opacity, index) => (
-            <View
-              key={`bottom-fade-${index}`}
-              style={[
-                styles.watchShadeBand,
-                { backgroundColor: `rgba(0,0,0,${opacity})` },
-              ]}
-            />
-          ),
-        )}
-      </View>
-      <SafeAreaView
-        style={styles.watchSafeArea}
-        edges={["top", "bottom"]}
-        pointerEvents="box-none"
-      >
-        <View style={styles.watchTopBar} pointerEvents="box-none">
-          <View
-            accessibilityLabel={`${trade.host}'s profile`}
-            style={styles.watchAvatar}
-          >
-            <Text style={styles.watchAvatarText}>
-              {trade.host
-                .split(" ")
-                .map((part) => part[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase()}
-            </Text>
-          </View>
-          <View
-            accessible
-            style={styles.watchAudienceCount}
-          >
-            <Text style={styles.watchAudienceText}>
-              Live{trade.viewers > 0 ? ` • ${trade.viewers.toLocaleString()}` : ""}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share live video"
-            onPress={() =>
-              Share.share({
-                message: `Watch ${trade.host}'s live trade on Vibes.`,
-              })
-            }
-            style={styles.watchTopShareAction}
-          >
-            <Ionicons name="share-outline" size={17} color="#000000" />
-          </Pressable>
-        </View>
-
-        <View style={styles.watchContent} pointerEvents="box-none">
-          <View style={styles.watchCommentsArea} pointerEvents="none">
-            <ScrollView
-              ref={commentsScrollRef}
-              style={styles.watchComments}
-              contentContainerStyle={styles.watchCommentsContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              onContentSizeChange={() => {
-                if (commentsScrollRef.current) {
-                  commentsScrollRef.current.scrollToEnd({ animated: true });
-                }
-              }}
-            >
-              {comments.map((comment) => (
-                <View key={comment.id} style={styles.watchCommentItem}>
-                  <Text style={styles.watchCommentAuthor}>
-                    @{comment.author.replace(/\s+/g, "")}
-                  </Text>
-                  <Text style={styles.watchCommentMessage}>
-                    {comment.message}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Buy ${product.title} for $${product.price.toFixed(2)}`}
-            onPress={() => onPurchase(product)}
-            style={styles.watchPurchaseButton}
-          >
-            <Text style={styles.watchPurchaseButtonText}>
-              Buy ${product.price.toFixed(2)}
-            </Text>
-            <Ionicons name="arrow-forward" size={16} color="#18181b" />
-          </Pressable>
-          <View
-            style={[
-              styles.watchComposerRow,
-              { marginBottom: Math.max(insets.bottom, 4) },
-            ]}
-          >
-            <View style={styles.commentComposer}>
-              <TextInput
-                accessibilityLabel="Add a comment"
-                value={commentText}
-                onChangeText={setCommentText}
-                onSubmitEditing={submitComment}
-                placeholder="Comment..."
-                placeholderTextColor="rgba(255,255,255,0.72)"
-                returnKeyType="send"
-                style={styles.commentInput}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send comment"
-                onPress={submitComment}
-                style={styles.watchSendButton}
-              >
-                <Ionicons name="paper-plane" size={18} color="#000000" />
-              </Pressable>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Like live video"
-              onPress={() => sendReaction("❤️")}
-              style={styles.watchFooterAction}
-            >
-              <Ionicons name="heart" size={22} color="#e60000" />
-            </Pressable>
-          </View>
-          <View
-            pointerEvents="none"
-            style={[
-              styles.watchReactionLayer,
-              { bottom: Math.max(insets.bottom, 4) + 54 },
-            ]}
-          >
-            {reactionBursts.map(({ id, animation, offset, emoji }) => (
-              <Animated.View
-                key={id}
-                style={[
-                  styles.watchFloatingReaction,
-                  {
-                    right: offset,
-                    opacity: animation.interpolate({
-                      inputRange: [0, 0.12, 0.8, 1],
-                      outputRange: [0, 1, 0.75, 0],
-                    }),
-                    transform: [
-                      {
-                        translateY: animation.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, -135],
-                        }),
-                      },
-                      {
-                        scale: animation.interpolate({
-                          inputRange: [0, 0.2, 1],
-                          outputRange: [0.65, 1, 1.15],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Text style={styles.watchFloatingEmoji}>{emoji}</Text>
-              </Animated.View>
-            ))}
-          </View>
-        </View>
-      </SafeAreaView>
-    </View>
-  );
-}
-
-function AuthScreen({
-  mode,
-  initialEmail,
-  onModeChange,
-  onContinueAsGuest,
-  onForgotPassword,
-}) {
-  const [email, setEmail] = useState(initialEmail);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("");
-  const isSignUp = mode === "signup";
-
-  const changeMode = (nextMode) => {
-    setStatusMessage("");
-    onModeChange(nextMode);
-  };
-
-  const submitAuth = () => {
-    if (!email.trim() || !password) {
-      setStatusMessage("Enter your email and password to continue.");
-      return;
-    }
-
-    if (isSignUp && password !== confirmPassword) {
-      setStatusMessage("Your passwords do not match.");
-      return;
-    }
-
-    setStatusMessage("Authentication is not connected yet.");
-  };
-
-  const renderPasswordField = (
-    label,
-    value,
-    onChangeText,
-    isVisible,
-    onToggleVisibility,
-  ) => (
-    <View style={styles.authField}>
-      <Text style={styles.authFieldLabel}>{label}</Text>
-      <View style={styles.authInputWrap}>
-        <Ionicons
-          name="lock-closed-outline"
-          size={17}
-          color="#666666"
-          style={styles.authInputIcon}
-        />
-        <TextInput
-          accessibilityLabel={label}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder="Enter your password"
-          placeholderTextColor="#8a8a8a"
-          secureTextEntry={!isVisible}
-          autoCapitalize="none"
-          style={styles.authInput}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isVisible ? "Hide password" : "Show password"}
-          onPress={onToggleVisibility}
-          style={styles.authVisibilityButton}
-        >
-          <Ionicons
-            name={isVisible ? "eye-outline" : "eye-off-outline"}
-            size={18}
-            color="#666666"
-          />
-        </Pressable>
-      </View>
-    </View>
-  );
-
-  return (
-    <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <ScrollView
-        style={styles.authScroll}
-        contentContainerStyle={styles.authContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isSignUp ? "Back to log in" : "Continue as guest"}
-          onPress={() =>
-            isSignUp ? changeMode("login") : onContinueAsGuest()
-          }
-          style={styles.authBackButton}
-        >
-          <Ionicons name="arrow-back" size={20} color="#444444" />
-        </Pressable>
-
-        <Text style={styles.authTitle}>
-          {isSignUp ? "Create Account" : "Welcome Back"}
-        </Text>
-        <Text style={styles.authSubtitle}>
-          {isSignUp
-            ? "Create your account for daily updates"
-            : "Sign in to continue to Vibes marketplace"}
-        </Text>
-
-        <View style={styles.authForm}>
-          <View style={styles.authField}>
-            <Text style={styles.authFieldLabel}>Email</Text>
-            <View style={styles.authInputWrap}>
-              <Ionicons
-                name="mail-outline"
-                size={17}
-                color="#666666"
-                style={styles.authInputIcon}
-              />
-              <TextInput
-                accessibilityLabel="Email"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Enter your email"
-                placeholderTextColor="#8a8a8a"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={styles.authInput}
-              />
-            </View>
-          </View>
-
-          {renderPasswordField(
-            "Password",
-            password,
-            setPassword,
-            showPassword,
-            () => setShowPassword((current) => !current),
-          )}
-
-          {isSignUp
-            ? renderPasswordField(
-                "Confirm Password",
-                confirmPassword,
-                setConfirmPassword,
-                showConfirmPassword,
-                () => setShowConfirmPassword((current) => !current),
-              )
-            : null}
-        </View>
-
-        {!isSignUp ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onForgotPassword(email)}
-            style={styles.authForgotButton}
-          >
-            <Text style={styles.authForgotText}>Forgot Password?</Text>
-          </Pressable>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={submitAuth}
-          style={styles.authPrimaryButton}
-        >
-          <Text style={styles.authPrimaryButtonText}>
-            {isSignUp ? "Create Account" : "Log In"}
-          </Text>
-        </Pressable>
-
-        {statusMessage ? (
-          <Text accessibilityRole="alert" style={styles.authStatusMessage}>
-            {statusMessage}
-          </Text>
-        ) : null}
-
-        <View style={styles.authDivider}>
-          <View style={styles.authDividerLine} />
-          <Text style={styles.authDividerText}>Or</Text>
-          <View style={styles.authDividerLine} />
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setStatusMessage("Google sign-in is not connected yet.")}
-          style={styles.authSocialButton}
-        >
-          <Text style={styles.authGoogleMark}>G</Text>
-          <Text style={styles.authSocialButtonText}>Sign in with Google</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setStatusMessage("Apple sign-in is not connected yet.")}
-          style={styles.authSocialButton}
-        >
-          <Ionicons name="logo-apple" size={18} color="#111111" />
-          <Text style={styles.authSocialButtonText}>Sign in with Apple</Text>
-        </Pressable>
-
-        <View style={styles.authFooter}>
-          <Text style={styles.authFooterText}>
-            {isSignUp
-              ? "Already have an account? "
-              : "Don't have an account? "}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => changeMode(isSignUp ? "login" : "signup")}
-          >
-            <Text style={styles.authFooterLink}>
-              {isSignUp ? "Log in" : "Sign up"}
-            </Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-function PasswordResetScreen({ initialEmail, onBackToLogin }) {
-  const [step, setStep] = useState(1);
-  const [email, setEmail] = useState(initialEmail);
-  const [verificationCode, setVerificationCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("");
-
-  const continueReset = () => {
-    if (step === 1) {
-      if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-        setStatusMessage("Enter a valid email address.");
-        return;
-      }
-
-      setStep(2);
-      setStatusMessage(
-        "Preview only: email delivery is not connected, so no code was sent.",
-      );
-      return;
-    }
-
-    if (step === 2) {
-      if (!/^\d{6}$/.test(verificationCode)) {
-        setStatusMessage("Enter the 6-digit verification code.");
-        return;
-      }
-
-      setStep(3);
-      setStatusMessage(
-        "Preview only: code verification is not connected.",
-      );
-      return;
-    }
-
-    if (!newPassword) {
-      setStatusMessage("Enter a new password.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setStatusMessage("Your passwords do not match.");
-      return;
-    }
-
-    setStatusMessage("Password reset is not connected yet.");
-  };
-
-  const renderPasswordField = (
-    label,
-    value,
-    onChangeText,
-    isVisible,
-    onToggleVisibility,
-  ) => (
-    <View style={styles.authField}>
-      <Text style={styles.authFieldLabel}>{label}</Text>
-      <View style={styles.authInputWrap}>
-        <Ionicons
-          name="lock-closed-outline"
-          size={17}
-          color="#666666"
-          style={styles.authInputIcon}
-        />
-        <TextInput
-          accessibilityLabel={label}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={label}
-          placeholderTextColor="#8a8a8a"
-          secureTextEntry={!isVisible}
-          autoCapitalize="none"
-          style={styles.authInput}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isVisible ? "Hide password" : "Show password"}
-          onPress={onToggleVisibility}
-          style={styles.authVisibilityButton}
-        >
-          <Ionicons
-            name={isVisible ? "eye-outline" : "eye-off-outline"}
-            size={18}
-            color="#666666"
-          />
-        </Pressable>
-      </View>
-    </View>
-  );
-
-  return (
-    <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <ScrollView
-        style={styles.authScroll}
-        contentContainerStyle={styles.authContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            step === 1 ? "Back to log in" : "Go to previous reset step"
-          }
-          onPress={() => {
-            if (step === 1) onBackToLogin();
-            else {
-              setStep((current) => current - 1);
-              setStatusMessage("");
-            }
-          }}
-          style={styles.authBackButton}
-        >
-          <Ionicons name="arrow-back" size={20} color="#444444" />
-        </Pressable>
-        <Text style={styles.authStepIndicator}>STEP {step} OF 3</Text>
-        <Text style={styles.authTitle}>
-          {step === 1
-            ? "Forgot Password?"
-            : step === 2
-              ? "Check your email"
-              : "Create new password"}
-        </Text>
-        <Text style={styles.authSubtitle}>
-          {step === 1
-            ? "Enter the email address linked to your account."
-            : step === 2
-              ? `Enter the 6-digit code for ${email}.`
-              : "Choose a new password for your account."}
-        </Text>
-
-        <View style={styles.authForm}>
-          {step === 1 ? (
-            <View style={styles.authField}>
-              <Text style={styles.authFieldLabel}>Email</Text>
-              <View style={styles.authInputWrap}>
-                <Ionicons
-                  name="mail-outline"
-                  size={17}
-                  color="#666666"
-                  style={styles.authInputIcon}
-                />
-                <TextInput
-                  accessibilityLabel="Email"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="Enter your email"
-                  placeholderTextColor="#8a8a8a"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  style={styles.authInput}
-                />
-              </View>
-            </View>
-          ) : null}
-          {step === 2 ? (
-            <View style={styles.authField}>
-              <Text style={styles.authFieldLabel}>Verification code</Text>
-              <View style={styles.authInputWrap}>
-                <TextInput
-                  accessibilityLabel="6-digit verification code"
-                  value={verificationCode}
-                  onChangeText={setVerificationCode}
-                  placeholder="Enter 6-digit code"
-                  placeholderTextColor="#8a8a8a"
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  style={[styles.authInput, styles.authCodeInput]}
-                />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  setStatusMessage("Code delivery is not connected yet.")
-                }
-                style={styles.authResendButton}
-              >
-                <Text style={styles.authForgotText}>Resend code</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          {step === 3 ? (
-            <>
-              {renderPasswordField(
-                "New password",
-                newPassword,
-                setNewPassword,
-                showNewPassword,
-                () => setShowNewPassword((current) => !current),
-              )}
-              {renderPasswordField(
-                "Confirm new password",
-                confirmPassword,
-                setConfirmPassword,
-                showConfirmPassword,
-                () => setShowConfirmPassword((current) => !current),
-              )}
-            </>
-          ) : null}
-        </View>
-
-        {statusMessage ? (
-          <Text accessibilityRole="alert" style={styles.authStatusMessage}>
-            {statusMessage}
-          </Text>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={continueReset}
-          style={styles.authPrimaryButton}
-        >
-          <Text style={styles.authPrimaryButtonText}>
-            {step === 1
-              ? "Send code"
-              : step === 2
-                ? "Verify code"
-                : "Reset password"}
-          </Text>
-        </Pressable>
-
-        <View style={styles.authFooter}>
-          <Text style={styles.authFooterText}>Remembered your password? </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onBackToLogin}
-          >
-            <Text style={styles.authFooterLink}>Log in</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-function StoreCard({ store }) {
-  return (
-    <Pressable accessibilityRole="button" style={styles.storeCard}>
-      <Image source={store.image} style={styles.storeImage} />
-      <View style={styles.storeCopy}>
-        <Text style={styles.storeTitle}>{store.name}</Text>
-        <Text style={styles.mutedText}>{store.location}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
-    </Pressable>
-  );
-}
-
-function StoreProductDetailScreen({
-  product,
-  isFavorite,
-  onClose,
-  onToggleFavorite,
-}) {
-  const [isAddedToBag, setIsAddedToBag] = useState(false);
-  const [isDetailsVisible, setIsDetailsVisible] = useState(true);
-  const sheetTranslateY = useRef(new Animated.Value(320)).current;
-
-  useEffect(() => {
-    if (!isDetailsVisible) return undefined;
-
-    const animation = Animated.spring(sheetTranslateY, {
-      toValue: 0,
-      damping: 24,
-      stiffness: 180,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [isDetailsVisible, sheetTranslateY]);
-
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        onClose();
-        return true;
-      },
-    );
-
-    return () => subscription.remove();
-  }, [onClose]);
-
-  const hideDetails = () => {
-    Animated.timing(sheetTranslateY, {
-      toValue: 400,
-      duration: 180,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setIsDetailsVisible(false);
-    });
-  };
-
-  const showDetails = () => {
-    sheetTranslateY.setValue(320);
-    setIsDetailsVisible(true);
-  };
-
-  const sheetPanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gestureState) =>
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderMove: (_event, gestureState) => {
-          sheetTranslateY.setValue(Math.max(0, gestureState.dy));
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
-            hideDetails();
-            return;
-          }
-
-          Animated.spring(sheetTranslateY, {
-            toValue: 0,
-            damping: 24,
-            stiffness: 180,
-            useNativeDriver: true,
-          }).start();
-        },
-      }),
-    [hideDetails, sheetTranslateY],
-  );
-
-  return (
-    <SafeAreaView style={styles.productDetailScreen} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fcebed" />
-      <View style={styles.productDetailHero}>
-        <View style={styles.productDetailImageFrame} pointerEvents="none">
-          <Image
-            source={product.image}
-            style={StyleSheet.absoluteFill}
-            resizeMode="contain"
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to store"
-          onPress={onClose}
-          style={styles.productDetailBackButton}
-        >
-          <Ionicons name="close" size={22} color="#ffffff" />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            isDetailsVisible ? "Hide product details" : "Show product details"
-          }
-          accessibilityState={{ expanded: isDetailsVisible }}
-          onPress={isDetailsVisible ? hideDetails : showDetails}
-          style={styles.productDetailToggleButton}
-        >
-          <Ionicons
-            name={isDetailsVisible ? "chevron-down" : "chevron-up"}
-            size={21}
-            color="#ffffff"
-          />
-        </Pressable>
-      </View>
-      {isDetailsVisible ? (
-        <Animated.View
-          style={[
-            styles.productDetailPanel,
-            { transform: [{ translateY: sheetTranslateY }] },
-          ]}
-          {...sheetPanResponder.panHandlers}
-        >
-          <View style={styles.productDetailHandle} />
-          <View style={styles.productDetailCopy}>
-            <View style={styles.productDetailCategoryRow}>
-              <Text style={styles.productDetailCategory}>
-                {product.category}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isFavorite
-                    ? `Remove ${product.title} from favorites`
-                    : `Add ${product.title} to favorites`
-                }
-                accessibilityState={{ selected: isFavorite }}
-                onPress={onToggleFavorite}
-                style={styles.productDetailFavoriteButton}
-              >
-                <Ionicons
-                  name={isFavorite ? "heart" : "heart-outline"}
-                  size={21}
-                  color={isFavorite ? "#e11d48" : "#18181b"}
-                />
-              </Pressable>
-            </View>
-            <Text style={styles.productDetailTitle}>{product.title}</Text>
-            <Text style={styles.productDetailDescription}>
-              A curated pick from our {product.category.toLowerCase()}{" "}
-              collection, selected to elevate your everyday style.
-            </Text>
-            <View style={styles.productDetailPriceRow}>
-              <Text style={styles.productDetailPriceLabel}>Price</Text>
-              <Text style={styles.productDetailPrice}>
-                ${product.price.toFixed(2)}
-              </Text>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: isAddedToBag }}
-            onPress={() => setIsAddedToBag(true)}
-            style={styles.productDetailAddButton}
-          >
-            <Text style={styles.productDetailAddButtonText}>
-              {isAddedToBag ? "Added to Cart" : "Add to Cart"}
-            </Text>
-          </Pressable>
-        </Animated.View>
-      ) : null}
-    </SafeAreaView>
-  );
-}
-
-const createActions = [
-  {
-    id: "product",
-    title: "Upload a product",
-    description: "Add product details, pricing, and delivery options.",
-    icon: "cube-outline",
-  },
-  {
-    id: "live",
-    title: "Go live",
-    description: "Set up a live session and choose what to sell.",
-    icon: "radio-outline",
-  },
-  {
-    id: "advertise",
-    title: "Advertise",
-    description: "Plan an ad campaign for one of your products.",
-    icon: "megaphone-outline",
-  },
-];
-
-const liveCategories = ["Fashion", "Beauty", "Home", "Technology", "Lifestyle"];
-const liveAgeLimits = ["No age restriction", "13+", "16+", "18+"];
-const deliveryOptions = ["Home delivery", "Pickup", "Courier"];
-const subscriptionPlans = [
-  {
-    id: "basic",
-    name: "Recruit Basic",
-    monthlyPrice: 16,
-    annualPrice: 16,
-    description:
-      "Get started with essential tools to manage your team efficiently.",
-    features: [
-      "Access to core HR features",
-      "Employee record management",
-      "Basic reporting tools",
-      "Manage up to 10 team members",
-    ],
-  },
-  {
-    id: "talent",
-    name: "Talent Pro",
-    monthlyPrice: 29,
-    annualPrice: 19,
-    badge: "Save 15%",
-    description:
-      "A comprehensive solution for growing teams, offering enhanced features.",
-    features: [
-      "Access to core HR features",
-      "Employee record management",
-      "Basic reporting tools",
-      "Manage up to 10 team members",
-      "Track employee attendance",
-      "Assign and monitor tasks",
-    ],
-  },
-  {
-    id: "master",
-    name: "HR Master",
-    monthlyPrice: 35,
-    annualPrice: 35,
-    popular: true,
-    description:
-      "Maximize team performance with premium tools and full customization.",
-    features: [
-      "Access to core HR features",
-      "Employee record management",
-      "Basic reporting tools",
-      "Manage up to 10 team members",
-      "Track employee attendance",
-      "Assign and monitor tasks",
-      "Email support",
-    ],
-  },
-];
-
-function CreateActionSheet({ onClose, insets }) {
-  const { height: windowHeight } = useWindowDimensions();
-  const [activeAction, setActiveAction] = useState(null);
-  const [form, setForm] = useState({
-    productName: "",
-    price: "",
-    affiliateLink: "",
-    liveName: "",
-    liveProduct: "",
-    liveRules: "",
-    ageLimit: "",
-    views: "",
-    totalCost: "",
-  });
-  const [liveCategory, setLiveCategory] = useState("");
-  const [deliveryMethods, setDeliveryMethods] = useState([]);
-  const [acceptedLiveRules, setAcceptedLiveRules] = useState(false);
-  const [isCameraOpen, setIsCameraOpen] = useState(false);
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const sheetTranslateY = useRef(new Animated.Value(520)).current;
-
-  const closeSheet = useCallback(() => {
-    Animated.timing(sheetTranslateY, {
-      toValue: 520,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) onClose();
-    });
-  }, [onClose, sheetTranslateY]);
-
-  useEffect(() => {
-    const animation = Animated.spring(sheetTranslateY, {
-      toValue: 0,
-      damping: 24,
-      stiffness: 180,
-      useNativeDriver: true,
-    });
-    animation.start();
-
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (isCameraOpen) {
-          setIsCameraOpen(false);
-          return true;
-        }
-        closeSheet();
-        return true;
-      },
-    );
-
-    return () => {
-      animation.stop();
-      subscription.remove();
-    };
-  }, [closeSheet, isCameraOpen, sheetTranslateY]);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gestureState) =>
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderMove: (_event, gestureState) => {
-          sheetTranslateY.setValue(Math.max(0, gestureState.dy));
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
-            closeSheet();
-            return;
-          }
-
-          Animated.spring(sheetTranslateY, {
-            toValue: 0,
-            damping: 24,
-            stiffness: 180,
-            useNativeDriver: true,
-          }).start();
-        },
-      }),
-    [closeSheet, sheetTranslateY],
-  );
-
-  const updateForm = (field, value) =>
-    setForm((current) => ({ ...current, [field]: value }));
-
-  const toggleDeliveryMethod = (method) => {
-    setDeliveryMethods((current) =>
-      current.includes(method)
-        ? current.filter((item) => item !== method)
-        : [...current, method],
-    );
-  };
-
-  const openLiveCamera = async () => {
-    const permission = cameraPermission?.granted
-      ? cameraPermission
-      : await requestCameraPermission();
-
-    if (permission.granted) {
-      setIsCameraOpen(true);
-      return;
-    }
-
-    Alert.alert(
-      "Camera access needed",
-      "Allow camera access to open the live camera.",
-    );
-  };
-
-  const canGoLive =
-    form.liveName.trim().length > 0 &&
-    liveCategory.length > 0 &&
-    form.liveRules.trim().length > 0 &&
-    form.ageLimit.length > 0 &&
-    acceptedLiveRules;
-
-  const renderField = (label, field, placeholder, options = {}) => (
-    <View style={styles.createField}>
-      <Text style={styles.createFieldLabel}>
-        {label}
-        {options.optional ? (
-          <Text style={styles.createOptionalLabel}> (optional)</Text>
-        ) : null}
-      </Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={form[field]}
-        onChangeText={(value) => updateForm(field, value)}
-        placeholder={placeholder}
-        placeholderTextColor="#a1a1aa"
-        style={[
-          styles.createInput,
-          options.multiline && styles.createMultilineInput,
-        ]}
-        keyboardType={options.keyboardType}
-        autoCapitalize={options.autoCapitalize || "sentences"}
-        multiline={options.multiline}
-      />
-    </View>
-  );
-
-  const renderActionForm = () => {
-    if (activeAction === "product") {
-      return (
-        <>
-          {renderField("Product name", "productName", "Name your product")}
-          {renderField("Product price", "price", "0.00", {
-            keyboardType: "decimal-pad",
-          })}
-          <View style={styles.createField}>
-            <Text style={styles.createFieldLabel}>Delivery methods</Text>
-            <View style={styles.createChipList}>
-              {deliveryOptions.map((method) => {
-                const isSelected = deliveryMethods.includes(method);
-                return (
-                  <Pressable
-                    key={method}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => toggleDeliveryMethod(method)}
-                    style={[
-                      styles.createChip,
-                      isSelected && styles.createChipSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.createChipText,
-                        isSelected && styles.createChipTextSelected,
-                      ]}
-                    >
-                      {method}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          {renderField(
-            "Affiliate link",
-            "affiliateLink",
-            "Paste an affiliate URL",
-            { optional: true, autoCapitalize: "none" },
-          )}
-        </>
-      );
-    }
-
-    if (activeAction === "live") {
-      return (
-        <>
-          {renderField("Live name", "liveName", "Give your live a title")}
-          <View style={styles.createField}>
-            <Text style={styles.createFieldLabel}>Live category</Text>
-            <View style={styles.createChipList}>
-              {liveCategories.map((category) => {
-                const isSelected = liveCategory === category;
-                return (
-                  <Pressable
-                    key={category}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => setLiveCategory(category)}
-                    style={[
-                      styles.createChip,
-                      isSelected && styles.createChipSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.createChipText,
-                        isSelected && styles.createChipTextSelected,
-                      ]}
-                    >
-                      {category}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          {renderField(
-            "Product to sell",
-            "liveProduct",
-            "Choose or name a product",
-            { optional: true },
-          )}
-          <View style={styles.createField}>
-            <Text style={styles.createFieldLabel}>Age limit</Text>
-            <View style={styles.createChipList}>
-              {liveAgeLimits.map((ageLimit) => {
-                const isSelected = form.ageLimit === ageLimit;
-                return (
-                  <Pressable
-                    key={ageLimit}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => updateForm("ageLimit", ageLimit)}
-                    style={[
-                      styles.createChip,
-                      isSelected && styles.createChipSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.createChipText,
-                        isSelected && styles.createChipTextSelected,
-                      ]}
-                    >
-                      {ageLimit}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          {renderField(
-            "Custom live rules",
-            "liveRules",
-            "Add rules viewers should follow",
-            { multiline: true },
-          )}
-          <View style={styles.createField}>
-            <Text style={styles.createFieldLabel}>Live-selling rules</Text>
-            <Text style={styles.createRulesText}>
-              • Describe products accurately{"\n"}
-              • Keep interactions respectful{"\n"}
-              • Follow Vibes' community guidelines
-            </Text>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: acceptedLiveRules }}
-              onPress={() => setAcceptedLiveRules((current) => !current)}
-              style={styles.createRulesAgreement}
-            >
-              <Ionicons
-                name={
-                  acceptedLiveRules
-                    ? "checkbox"
-                    : "square-outline"
-                }
-                size={20}
-                color={acceptedLiveRules ? BRAND_COLOR : "#71717a"}
-              />
-              <Text style={styles.createRulesAgreementText}>
-                I agree to the live-selling rules
-              </Text>
-            </Pressable>
-          </View>
-          {canGoLive ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={openLiveCamera}
-              style={styles.createSubmitButton}
-            >
-              <Text style={styles.createSubmitButtonText}>Go Live</Text>
-            </Pressable>
-          ) : null}
-        </>
-      );
-    }
-
-    return (
-      <>
-        {renderField("Product name", "productName", "Product to advertise")}
-        {renderField("Number of views", "views", "e.g. 5,000", {
-          keyboardType: "number-pad",
-        })}
-        {renderField("Total cost", "totalCost", "0.00", {
-          keyboardType: "decimal-pad",
-        })}
-      </>
-    );
-  };
-
-  const currentAction = createActions.find(
-    (action) => action.id === activeAction,
-  );
-  const sheetHeight = activeAction
-    ? Math.min(windowHeight * 0.82, 660)
-    : 360;
-
-  return (
-    <View style={styles.createSheetOverlay}>
-      {isCameraOpen ? (
-        <View style={styles.liveCameraScreen}>
-          <CameraView style={StyleSheet.absoluteFill} facing="back" />
-          <View
-            style={[
-              styles.liveCameraHeader,
-              { paddingTop: insets.top + 12 },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Return to Go Live form"
-              onPress={() => setIsCameraOpen(false)}
-              style={styles.liveCameraCloseButton}
-            >
-              <Ionicons name="chevron-back" size={22} color="#ffffff" />
-            </Pressable>
-            <Text style={styles.liveCameraTitle}>Live camera</Text>
-            <View style={styles.liveCameraHeaderSpacer} />
-          </View>
-        </View>
-      ) : (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close create menu"
-            onPress={closeSheet}
-            style={[StyleSheet.absoluteFill, styles.createSheetBackdrop]}
-          />
-          <Animated.View
-            style={[
-              styles.createSheet,
-              {
-                height: sheetHeight,
-                paddingBottom: Math.max(insets.bottom, 18),
-                transform: [{ translateY: sheetTranslateY }],
-              },
-            ]}
-            {...panResponder.panHandlers}
-          >
-            <View style={styles.createSheetDragArea}>
-              <View style={styles.createSheetHandle} />
-            </View>
-            <View style={styles.createSheetHeader}>
-              {currentAction ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to create options"
-                  onPress={() => setActiveAction(null)}
-                  style={styles.createSheetHeaderButton}
-                >
-                  <Ionicons name="chevron-back" size={21} color="#18181b" />
-                </Pressable>
-              ) : (
-                <View style={styles.createSheetHeaderButton} />
-              )}
-              <View style={styles.createSheetHeaderCopy}>
-                <Text style={styles.createSheetTitle}>
-                  {currentAction ? currentAction.title : "Create"}
-                </Text>
-                <Text style={styles.createSheetSubtitle}>
-                  {currentAction
-                    ? currentAction.description
-                    : "What would you like to do?"}
-                </Text>
-              </View>
-            </View>
-            <ScrollView
-              style={styles.createSheetScroll}
-              contentContainerStyle={styles.createSheetContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              {currentAction ? (
-                renderActionForm()
-              ) : (
-                <View style={styles.createActionList}>
-                  {createActions.map((action) => (
-                    <Pressable
-                      key={action.id}
-                      accessibilityRole="button"
-                      onPress={() => setActiveAction(action.id)}
-                      style={styles.createActionRow}
-                    >
-                      <View style={styles.createActionIcon}>
-                        <Ionicons
-                          name={action.icon}
-                          size={22}
-                          color={BRAND_COLOR}
-                        />
-                      </View>
-                      <View style={styles.createActionCopy}>
-                        <Text style={styles.createActionTitle}>
-                          {action.title}
-                        </Text>
-                        <Text style={styles.createActionDescription}>
-                          {action.description}
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={18}
-                        color="#a1a1aa"
-                      />
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-            </ScrollView>
-          </Animated.View>
-        </>
-      )}
-    </View>
-  );
-}
-
-function BottomNavigationTab({ tab, isActive, onPress }) {
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: isActive }}
-      onPress={onPress}
-      style={styles.tabButton}
-    >
-      <Ionicons
-        name={isActive && tab.activeIcon ? tab.activeIcon : tab.icon}
-        size={24}
-        color={isActive ? BRAND_COLOR : "#71717a"}
-      />
-      <Text style={[styles.tabLabel, isActive && styles.activeTabLabel]}>
-        {tab.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function ProfileRow({ icon, label }) {
-  return (
-    <Pressable accessibilityRole="button" style={styles.profileRow}>
-      <View style={styles.profileRowIcon}>
-        <Ionicons name={icon} size={18} color="#3f3a35" />
-      </View>
-      <Text style={styles.profileRowLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color="#57534e" />
-    </Pressable>
-  );
-}
+import {
+  Animated,
+  BackHandler,
+  FlatList,
+  Image,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import {
+  BRAND_COLOR,
+  initialSearchHistory,
+  liveTrades,
+  storeCategories,
+  storePriceRanges,
+  storeProducts,
+  stores,
+  tabs,
+} from "../src/data";
+import AnalyticsScreen from "../src/components/AnalyticsScreen";
+import AuthScreen from "../src/components/AuthScreen";
+import {
+  BottomNavigationTab,
+  ProfileRow,
+  SectionTitle,
+} from "../src/components/CommonComponents";
+import CreateActionSheet from "../src/components/CreateActionSheet";
+import LiveCard from "../src/components/LiveCard";
+import LiveTradeScreen from "../src/components/LiveTradeScreen";
+import PasswordResetScreen from "../src/components/PasswordResetScreen";
+import StoreProductDetailScreen from "../src/components/StoreProductDetailScreen";
+import SubscriptionPlansModal from "../src/components/SubscriptionPlansModal";
 
 export default function Home() {
   const { width: viewportWidth } = useWindowDimensions();
@@ -2093,6 +50,7 @@ export default function Home() {
   const [showAuth, setShowAuth] = useState(true);
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
+  const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
   const [firstName, setFirstName] = useState("Vibes");
   const [lastName, setLastName] = useState("User");
   const [profileEmail, setProfileEmail] = useState("user@vibes.app");
@@ -2105,6 +63,9 @@ export default function Home() {
   const [favoriteProducts, setFavoriteProducts] = useState(() => new Set());
   const [showSplash, setShowSplash] = useState(true);
   const [recommendationType, setRecommendationType] = useState("Lives");
+  const [subscriptionAmount, setSubscriptionAmount] = useState(null);
+  const [isSubscriptionDialogVisible, setIsSubscriptionDialogVisible] =
+    useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeVideo, setActiveVideo] = useState(null);
   const [selectedTrade, setSelectedTrade] = useState(null);
@@ -2115,6 +76,14 @@ export default function Home() {
   const carouselRef = useRef(null);
   const splashOpacity = useRef(new Animated.Value(0)).current;
   const splashScale = useRef(new Animated.Value(0.82)).current;
+  const openSubscriptionDialog = useCallback(
+    () => setIsSubscriptionDialogVisible(true),
+    [],
+  );
+  const closeSubscriptionDialog = useCallback(
+    () => setIsSubscriptionDialogVisible(false),
+    [],
+  );
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 100,
   }).current;
@@ -2133,6 +102,20 @@ export default function Home() {
   useEffect(() => {
     setActiveVideo(null);
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!showProfileAnalytics) return undefined;
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setShowProfileAnalytics(false);
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [showProfileAnalytics]);
 
   useEffect(() => {
     const animation = Animated.sequence([
@@ -2215,6 +198,7 @@ export default function Home() {
     <>
       <View style={styles.section}>
         <SectionTitle
+          styles={styles}
           action={
             <View style={styles.segmentedControl}>
               {["Lives", "Stores"].map((type) => (
@@ -2337,7 +321,7 @@ export default function Home() {
       </View>
 
       <View style={styles.section}>
-        <SectionTitle>Live now</SectionTitle>
+        <SectionTitle styles={styles}>Live now</SectionTitle>
       </View>
     </>
   );
@@ -2350,6 +334,7 @@ export default function Home() {
       renderItem={({ item }) => (
         <LiveCard
           trade={item}
+          styles={styles}
           isActive={
             activeVideo?.type === "feed" && activeVideo.id === item.id
           }
@@ -2380,6 +365,10 @@ export default function Home() {
   );
 
   const renderContent = () => {
+    if (activeTab === "Profile" && showProfileAnalytics) {
+      return <AnalyticsScreen viewportWidth={viewportWidth} styles={styles} />;
+    }
+
     if (activeTab === "Profile" && showProfileSettings) {
       return (
         <View style={styles.profileSettingsContent}>
@@ -2827,16 +816,26 @@ export default function Home() {
         <View style={styles.profileGroups}>
           <View style={styles.profileGroup}>
             <Text style={styles.profileGroupTitle}>Account</Text>
-            <ProfileRow icon="card-outline" label="Subscription" />
-            <ProfileRow icon="analytics-outline" label="Analytics" />
-            <ProfileRow icon="chatbubble-outline" label="Messages" />
-            <ProfileRow icon="shield-checkmark-outline" label="Privacy" />
+            <ProfileRow
+              icon="card-outline"
+              label="Subscription"
+              onPress={openSubscriptionDialog}
+              styles={styles}
+            />
+            <ProfileRow
+              icon="analytics-outline"
+              label="Analytics"
+              onPress={() => setShowProfileAnalytics(true)}
+              styles={styles}
+            />
+            <ProfileRow icon="chatbubble-outline" label="Messages" styles={styles} />
+            <ProfileRow icon="shield-checkmark-outline" label="Privacy" styles={styles} />
           </View>
           <View style={styles.profileGroup}>
             <Text style={styles.profileGroupTitle}>Preferences</Text>
-            <ProfileRow icon="color-palette-outline" label="Themes" />
-            <ProfileRow icon="link-outline" label="Connections" />
-            <ProfileRow icon="people-outline" label="Affiliates" />
+            <ProfileRow icon="color-palette-outline" label="Themes" styles={styles} />
+            <ProfileRow icon="link-outline" label="Connections" styles={styles} />
+            <ProfileRow icon="people-outline" label="Affiliates" styles={styles} />
           </View>
         </View>
       </View>
@@ -2849,6 +848,7 @@ export default function Home() {
         key={selectedProduct.id}
         product={selectedProduct}
         isFavorite={favoriteProducts.has(selectedProduct.id)}
+        styles={styles}
         onClose={() => setSelectedProduct(null)}
         onToggleFavorite={() =>
           setFavoriteProducts((current) => {
@@ -2887,6 +887,7 @@ export default function Home() {
           }
         }}
         insets={insets}
+        styles={styles}
       />
     );
   }
@@ -2916,6 +917,7 @@ export default function Home() {
         <PasswordResetScreen
           initialEmail={authEmail}
           onBackToLogin={() => setAuthMode("login")}
+          styles={styles}
         />
       );
     }
@@ -2926,6 +928,7 @@ export default function Home() {
         initialEmail={authEmail}
         onModeChange={setAuthMode}
         onContinueAsGuest={() => setShowAuth(false)}
+        styles={styles}
         onForgotPassword={(email) => {
           setAuthEmail(email);
           setAuthMode("reset");
@@ -2936,10 +939,16 @@ export default function Home() {
 
   return (
     <View style={styles.appRoot}>
-      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <SafeAreaView
+        style={[
+          styles.safeArea,
+          showProfileAnalytics && styles.analyticsSafeArea,
+        ]}
+        edges={["top"]}
+      >
         <StatusBar
           barStyle="dark-content"
-          backgroundColor="#ffffff"
+          backgroundColor={showProfileAnalytics ? "#f5f3ef" : "#ffffff"}
         />
         {activeTab !== "Home" &&
         activeTab !== "Store" &&
@@ -2947,21 +956,41 @@ export default function Home() {
           <View
             style={[
               styles.topBar,
-              activeTab === "Profile" && styles.profileTopBar,
+              activeTab === "Profile" &&
+                !showProfileAnalytics &&
+                styles.profileTopBar,
               showProfileSettings && styles.profileSettingsTopBar,
+              showProfileAnalytics && styles.analyticsTopBar,
             ]}
           >
-            {showProfileSettings ? (
+            {showProfileSettings || showProfileAnalytics ? (
               <>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Back to profile"
-                  onPress={() => setShowProfileSettings(false)}
-                  style={styles.profileBackButton}
+                  onPress={() => {
+                    setShowProfileSettings(false);
+                    setShowProfileAnalytics(false);
+                  }}
+                  style={[
+                    styles.profileBackButton,
+                    showProfileAnalytics && styles.analyticsBackButton,
+                  ]}
                 >
-                  <Ionicons name="chevron-back" size={21} color="#18181b" />
+                  <Ionicons
+                    name="chevron-back"
+                    size={21}
+                    color="#18181b"
+                  />
                 </Pressable>
-                <Text style={styles.profileSettingsTitle}>Profile Settings</Text>
+                <Text
+                  style={[
+                    styles.profileSettingsTitle,
+                    showProfileAnalytics && styles.analyticsTopBarTitle,
+                  ]}
+                >
+                  {showProfileAnalytics ? "Analytics" : "Profile Settings"}
+                </Text>
                 <View style={styles.profileBackButton} />
               </>
             ) : (
@@ -2989,7 +1018,12 @@ export default function Home() {
             style={styles.scrollView}
             contentContainerStyle={[
               styles.scrollContent,
-              { paddingBottom: 92 + insets.bottom },
+              {
+                paddingBottom:
+                  showProfileSettings || showProfileAnalytics
+                    ? 24 + insets.bottom
+                    : 92 + insets.bottom,
+              },
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -2998,7 +1032,7 @@ export default function Home() {
           </ScrollView>
         )}
 
-        {!showProfileSettings ? (
+        {!showProfileSettings && !showProfileAnalytics ? (
           <View
             style={[
               styles.bottomBar,
@@ -3013,9 +1047,12 @@ export default function Home() {
                 key={tab.label}
                 tab={tab}
                 isActive={activeTab === tab.label}
+                styles={styles}
+                brandColor={BRAND_COLOR}
                 onPress={() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
+                  setShowProfileAnalytics(false);
                 }}
               />
             ))}
@@ -3034,9 +1071,12 @@ export default function Home() {
                 key={tab.label}
                 tab={tab}
                 isActive={activeTab === tab.label}
+                styles={styles}
+                brandColor={BRAND_COLOR}
                 onPress={() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
+                  setShowProfileAnalytics(false);
                 }}
               />
             ))}
@@ -3046,8 +1086,16 @@ export default function Home() {
           <CreateActionSheet
             onClose={() => setIsCreateSheetVisible(false)}
             insets={insets}
+            styles={styles}
           />
         ) : null}
+        <SubscriptionPlansModal
+          visible={isSubscriptionDialogVisible}
+          onClose={closeSubscriptionDialog}
+          subscriptionAmount={subscriptionAmount}
+          onConfirm={setSubscriptionAmount}
+          styles={styles}
+        />
       </SafeAreaView>
     </View>
   );
@@ -3272,6 +1320,20 @@ const styles = StyleSheet.create({
   },
   profileSettingsTopBar: {
     backgroundColor: "#f7f5f1",
+  },
+  analyticsSafeArea: {
+    backgroundColor: "#f5f3ef",
+  },
+  analyticsTopBar: {
+    borderBottomWidth: 0,
+    backgroundColor: "#f5f3ef",
+  },
+  analyticsBackButton: {
+    marginLeft: -6,
+  },
+  analyticsTopBarTitle: {
+    color: "#18181b",
+    fontSize: 19,
   },
   profileEditButton: {
     paddingVertical: 8,
@@ -3543,6 +1605,86 @@ const styles = StyleSheet.create({
   },
   subscribeButtonText: {
     color: "#ffffff",
+  },
+  creatorSubscriptionOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  creatorSubscriptionDialog: {
+    width: "100%",
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 28,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: "#ffffff",
+  },
+  creatorSubscriptionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 18,
+  },
+  creatorSubscriptionTitle: {
+    color: "#18181b",
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  creatorSubscriptionSubtitle: {
+    marginTop: 4,
+    color: "#71717a",
+    fontSize: 13,
+  },
+  creatorSubscriptionCloseButton: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: "#f4f4f5",
+  },
+  creatorSubscriptionOptions: {
+    gap: 10,
+  },
+  creatorSubscriptionOption: {
+    minHeight: 68,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#e4e4e7",
+    borderRadius: 14,
+    backgroundColor: "#fafafa",
+  },
+  creatorSubscriptionOptionSelected: {
+    borderColor: BRAND_COLOR,
+    backgroundColor: "#f4f4f5",
+  },
+  creatorSubscriptionOptionName: {
+    color: "#18181b",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  creatorSubscriptionOptionPrice: {
+    marginTop: 3,
+    color: "#52525b",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  creatorSubscriptionConfirmButton: {
+    minHeight: 50,
+    marginTop: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: BRAND_COLOR,
+  },
+  creatorSubscriptionConfirmText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
   },
   subscriptionModalOverlay: {
     flex: 1,
@@ -4185,6 +2327,171 @@ const styles = StyleSheet.create({
   profileScreen: {
     flex: 1,
     backgroundColor: "#f5f3ef",
+  },
+  analyticsScreen: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 20,
+    gap: 12,
+    backgroundColor: "#f5f3ef",
+  },
+  analyticsMetricsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  analyticsMetricCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 112,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "#ffffff",
+  },
+  analyticsMetricHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  analyticsMetricIcon: {
+    width: 22,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 6,
+  },
+  analyticsEngagementIcon: {
+    backgroundColor: "#e5f4f1",
+  },
+  analyticsFollowersIcon: {
+    backgroundColor: "#fff4d6",
+  },
+  analyticsMetricLabel: {
+    color: "#57534e",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  analyticsMetricValueRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 7,
+    marginTop: 10,
+  },
+  analyticsMetricValue: {
+    color: "#18181b",
+    fontSize: 21,
+    fontWeight: "500",
+  },
+  analyticsMetricChange: {
+    color: "#168a4c",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  analyticsMetricCaption: {
+    marginTop: 3,
+    color: "#78716c",
+    fontSize: 10,
+  },
+  analyticsChartCard: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: "#ffffff",
+  },
+  analyticsChartTitle: {
+    color: "#18181b",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  analyticsChartSummary: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+    marginTop: 8,
+  },
+  analyticsChartValue: {
+    color: "#18181b",
+    fontSize: 23,
+    fontWeight: "500",
+  },
+  analyticsChart: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    marginTop: 16,
+  },
+  analyticsYAxis: {
+    width: 36,
+    height: 176,
+    justifyContent: "space-between",
+    paddingVertical: 1,
+  },
+  analyticsAxisLabel: {
+    color: "#78716c",
+    fontSize: 9,
+  },
+  analyticsPlot: {
+    position: "relative",
+    overflow: "hidden",
+  },
+  analyticsGridLine: {
+    position: "absolute",
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#e7e5e4",
+  },
+  analyticsAreaSegment: {
+    position: "absolute",
+    backgroundColor: "rgba(33,140,88,0.10)",
+  },
+  analyticsLineSegment: {
+    position: "absolute",
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: "#218c58",
+  },
+  analyticsMonths: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingRight: 4,
+    marginTop: 7,
+  },
+  analyticsAxisSpacer: {
+    width: 36,
+  },
+  analyticsMonthLabel: {
+    color: "#78716c",
+    fontSize: 10,
+  },
+  analyticsEngagementHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  analyticsBars: {
+    height: 116,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 18,
+  },
+  analyticsBarColumn: {
+    flex: 1,
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 7,
+  },
+  analyticsBar: {
+    width: "62%",
+    minHeight: 8,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    backgroundColor: "#218c58",
+  },
+  analyticsBarLabel: {
+    color: "#78716c",
+    fontSize: 9,
   },
   profileHero: {
     minHeight: 214,
