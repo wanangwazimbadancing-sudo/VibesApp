@@ -5,6 +5,8 @@ import {
   BackHandler,
   FlatList,
   Image,
+  Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StatusBar,
@@ -44,6 +46,12 @@ import PasswordResetScreen from "../src/components/PasswordResetScreen";
 import StoreProductDetailScreen from "../src/components/StoreProductDetailScreen";
 import SubscriptionPlansModal from "../src/components/SubscriptionPlansModal";
 
+const adPreferenceOptions = [
+  { id: "none", label: "Don't allow adverts on my posts" },
+  { id: "niche", label: "Only adverts in my niche" },
+  { id: "all", label: "Allow all" },
+];
+
 export default function Home() {
   const { width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -54,6 +62,9 @@ export default function Home() {
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
   const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
+  const [isAdPreferencesVisible, setIsAdPreferencesVisible] = useState(false);
+  const [adPreference, setAdPreference] = useState("niche");
+  const adPreferencesTranslateY = useRef(new Animated.Value(0)).current;
   const [showMessages, setShowMessages] = useState(false);
   const [selectedMessageConversationId, setSelectedMessageConversationId] =
     useState(null);
@@ -89,6 +100,38 @@ export default function Home() {
   const closeSubscriptionDialog = useCallback(
     () => setIsSubscriptionDialogVisible(false),
     [],
+  );
+  const adPreferencesPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gestureState) =>
+          gestureState.dy > 6 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderMove: (_event, gestureState) =>
+          adPreferencesTranslateY.setValue(Math.max(0, gestureState.dy)),
+        onPanResponderRelease: (_event, gestureState) => {
+          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
+            Animated.timing(adPreferencesTranslateY, {
+              toValue: 400,
+              duration: 180,
+              useNativeDriver: true,
+            }).start(({ finished }) => {
+              if (!finished) return;
+              setIsAdPreferencesVisible(false);
+              adPreferencesTranslateY.setValue(0);
+            });
+            return;
+          }
+
+          Animated.spring(adPreferencesTranslateY, {
+            toValue: 0,
+            damping: 24,
+            stiffness: 180,
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [adPreferencesTranslateY],
   );
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 100,
@@ -883,7 +926,15 @@ export default function Home() {
           </View>
           <View style={styles.profileGroup}>
             <Text style={styles.profileGroupTitle}>Preferences</Text>
-            <ProfileRow icon="color-palette-outline" label="Themes" styles={styles} />
+            <ProfileRow
+              icon="megaphone-outline"
+              label="Ad Preferences"
+              onPress={() => {
+                adPreferencesTranslateY.setValue(0);
+                setIsAdPreferencesVisible(true);
+              }}
+              styles={styles}
+            />
             <ProfileRow icon="link-outline" label="Connections" styles={styles} />
             <ProfileRow icon="people-outline" label="Affiliates" styles={styles} />
           </View>
@@ -1261,6 +1312,75 @@ export default function Home() {
           onConfirm={setSubscriptionAmount}
           styles={styles}
         />
+        <Modal
+          visible={isAdPreferencesVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setIsAdPreferencesVisible(false)}
+        >
+          <View style={styles.adPreferencesOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close ad preferences"
+              onPress={() => setIsAdPreferencesVisible(false)}
+              style={StyleSheet.absoluteFill}
+            />
+            <Animated.View
+              style={[
+                styles.adPreferencesDialog,
+                {
+                  paddingBottom: Math.max(insets.bottom, 18),
+                  transform: [{ translateY: adPreferencesTranslateY }],
+                },
+              ]}
+              {...adPreferencesPanResponder.panHandlers}
+            >
+              <View style={styles.adPreferencesHandle} />
+              <View style={styles.adPreferencesHeader}>
+                <Text style={styles.adPreferencesTitle}>Ad Preferences</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close ad preferences"
+                  onPress={() => setIsAdPreferencesVisible(false)}
+                  style={styles.adPreferencesCloseButton}
+                >
+                  <Ionicons name="close" size={20} color="#52525b" />
+                </Pressable>
+              </View>
+              <Text style={styles.adPreferencesDescription}>
+                Choose which adverts can appear on your posts.
+              </Text>
+              {adPreferenceOptions.map((option) => {
+                const isSelected = adPreference === option.id;
+                return (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                    onPress={() => setAdPreference(option.id)}
+                    style={styles.adPreferenceOption}
+                  >
+                    <Text style={styles.adPreferenceOptionLabel}>
+                      {option.label}
+                    </Text>
+                    <Ionicons
+                      name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                      size={22}
+                      color={isSelected ? BRAND_COLOR : "#a1a1aa"}
+                    />
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setIsAdPreferencesVisible(false)}
+                style={styles.adPreferencesDoneButton}
+              >
+                <Text style={styles.adPreferencesDoneText}>Done</Text>
+              </Pressable>
+            </Animated.View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </View>
   );
@@ -1926,6 +2046,78 @@ const styles = StyleSheet.create({
   creatorSubscriptionConfirmText: {
     color: "#ffffff",
     fontSize: 15,
+    fontWeight: "700",
+  },
+  adPreferencesOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  adPreferencesDialog: {
+    width: "100%",
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    backgroundColor: "#fffaf9",
+  },
+  adPreferencesHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    marginBottom: 10,
+    borderRadius: 2,
+    backgroundColor: "#ded3d4",
+  },
+  adPreferencesHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  adPreferencesTitle: {
+    color: "#18181b",
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  adPreferencesCloseButton: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    backgroundColor: "#f4f4f5",
+  },
+  adPreferencesDescription: {
+    marginTop: 4,
+    marginBottom: 10,
+    color: "#71717a",
+    fontSize: 13,
+  },
+  adPreferenceOption: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#e4e4e7",
+  },
+  adPreferenceOptionLabel: {
+    flex: 1,
+    color: "#27272a",
+    fontSize: 14,
+  },
+  adPreferencesDoneButton: {
+    minHeight: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 16,
+    borderRadius: 27,
+    backgroundColor: "#000000",
+  },
+  adPreferencesDoneText: {
+    color: "#ffffff",
+    fontSize: 14,
     fontWeight: "700",
   },
   subscriptionModalOverlay: {
@@ -3250,19 +3442,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(0, 0, 0, 0.37)",
     borderRadius: 100,
-  },
-  watchReactionLayer: {
-    position: "absolute",
-    right: 24,
-    width: 64,
-    height: 150,
-  },
-  watchFloatingReaction: {
-    position: "absolute",
-    bottom: 0,
-  },
-  watchFloatingEmoji: {
-    fontSize: 25,
   },
   createSheetOverlay: {
     position: "absolute",

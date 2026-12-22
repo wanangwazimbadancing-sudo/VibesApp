@@ -4,7 +4,6 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { creatorSubscriptionTiers } from "../data";
 import CreatorSubscriptionModal from "./CreatorSubscriptionModal";
 import {
-  Animated,
   BackHandler,
   Image,
   PanResponder,
@@ -46,7 +45,6 @@ export default function LiveTradeScreen({
     },
   ]);
   const [commentText, setCommentText] = useState("");
-  const [reactionBursts, setReactionBursts] = useState([]);
   const [isPaused, setIsPaused] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
@@ -58,7 +56,6 @@ export default function LiveTradeScreen({
     creatorSubscriptionTiers[0].id,
   );
   const commentsScrollRef = useRef(null);
-  const nextReactionId = useRef(0);
   const player = useVideoPlayer(trade.video, (videoPlayer) => {
     videoPlayer.loop = true;
     videoPlayer.muted = false;
@@ -121,31 +118,6 @@ export default function LiveTradeScreen({
       },
     ]);
     setCommentText("");
-  };
-
-  const sendReaction = (emoji) => {
-    const reactions = Array.from({ length: 3 }, (_, index) => ({
-      id: nextReactionId.current++,
-      animation: new Animated.Value(0),
-      offset: index * 12,
-      emoji,
-    }));
-
-    setReactionBursts((current) => [...current, ...reactions]);
-    reactions.forEach(({ id, animation }, index) => {
-      Animated.sequence([
-        Animated.delay(index * 90),
-        Animated.timing(animation, {
-          toValue: 1,
-          duration: 1050,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setReactionBursts((current) =>
-          current.filter((reaction) => reaction.id !== id),
-        );
-      });
-    });
   };
 
   return (
@@ -254,10 +226,7 @@ export default function LiveTradeScreen({
             accessibilityRole="button"
             accessibilityLabel={isLiked ? "Unlike live video" : "Like live video"}
             accessibilityState={{ selected: isLiked }}
-            onPress={() => {
-              setIsLiked((current) => !current);
-              sendReaction("❤️");
-            }}
+            onPress={() => setIsLiked((current) => !current)}
             style={styles.watchSideAction}
           >
             <View style={styles.watchSideIcon}>
@@ -403,45 +372,6 @@ export default function LiveTradeScreen({
                 Buy Now ${product.price.toFixed(2)}
               </Text>
             </Pressable>
-          </View>
-          <View
-            pointerEvents="none"
-            style={[
-              styles.watchReactionLayer,
-              { bottom: Math.max(insets.bottom, 4) + 54 },
-            ]}
-          >
-            {reactionBursts.map(({ id, animation, offset, emoji }) => (
-              <Animated.View
-                key={id}
-                style={[
-                  styles.watchFloatingReaction,
-                  {
-                    right: offset,
-                    opacity: animation.interpolate({
-                      inputRange: [0, 0.12, 0.8, 1],
-                      outputRange: [0, 1, 0.75, 0],
-                    }),
-                    transform: [
-                      {
-                        translateY: animation.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, -135],
-                        }),
-                      },
-                      {
-                        scale: animation.interpolate({
-                          inputRange: [0, 0.2, 1],
-                          outputRange: [0.65, 1, 1.15],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Text style={styles.watchFloatingEmoji}>{emoji}</Text>
-              </Animated.View>
-            ))}
           </View>
         </View>
       </SafeAreaView>
