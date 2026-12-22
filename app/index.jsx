@@ -39,6 +39,7 @@ import {
 import CreateActionSheet from "../src/components/CreateActionSheet";
 import LiveCard from "../src/components/LiveCard";
 import LiveTradeScreen from "../src/components/LiveTradeScreen";
+import MessagesScreen from "../src/components/MessagesScreen";
 import PasswordResetScreen from "../src/components/PasswordResetScreen";
 import StoreProductDetailScreen from "../src/components/StoreProductDetailScreen";
 import SubscriptionPlansModal from "../src/components/SubscriptionPlansModal";
@@ -53,6 +54,9 @@ export default function Home() {
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
   const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
+  const [showMessages, setShowMessages] = useState(false);
+  const [selectedMessageConversationId, setSelectedMessageConversationId] =
+    useState(null);
   const [firstName, setFirstName] = useState("Vibes");
   const [lastName, setLastName] = useState("User");
   const [profileEmail, setProfileEmail] = useState("user@vibes.app");
@@ -118,6 +122,24 @@ export default function Home() {
 
     return () => subscription.remove();
   }, [showProfileAnalytics]);
+
+  useEffect(() => {
+    if (!showMessages) return undefined;
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (selectedMessageConversationId) {
+          setSelectedMessageConversationId(null);
+        } else {
+          setShowMessages(false);
+        }
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [selectedMessageConversationId, showMessages]);
 
   useEffect(() => {
     const animation = Animated.sequence([
@@ -295,7 +317,7 @@ export default function Home() {
                           color="#ffffff"
                         />
                         <Text style={styles.viewerText}>
-                          {item.viewers.toLocaleString()} watching
+                          {item.viewers} watching
                         </Text>
                       </View>
                     </>
@@ -499,6 +521,14 @@ export default function Home() {
             />
           </View>
 
+          <ScrollView
+            style={styles.searchResultsScroll}
+            contentContainerStyle={{
+              paddingBottom: 92 + insets.bottom,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
           {!searchQuery ? (
             <View style={styles.recentSearchSection}>
               <Text style={styles.recentSearchHeading}>Recent search</Text>
@@ -577,7 +607,7 @@ export default function Home() {
                         size={18}
                         color={
                           favoriteProducts.has(product.id)
-                            ? "#e11d48"
+                            ? "#000"
                             : "#71717a"
                         }
                       />
@@ -614,6 +644,7 @@ export default function Home() {
               No products match your search.
             </Text>
           )}
+          </ScrollView>
         </View>
       );
     }
@@ -646,6 +677,14 @@ export default function Home() {
               />
             </Pressable>
           </View>
+          <ScrollView
+            style={styles.storeContentScroll}
+            contentContainerStyle={{
+              paddingBottom: 92 + insets.bottom,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -764,7 +803,7 @@ export default function Home() {
                       }
                       size={19}
                       color={
-                        favoriteProducts.has(product.id) ? "#e11d48" : "#52525b"
+                        favoriteProducts.has(product.id) ? "#000" : "#52525b"
                       }
                     />
                   </Pressable>
@@ -784,6 +823,7 @@ export default function Home() {
               No store items match this price range.
             </Text>
           )}
+          </ScrollView>
         </View>
       );
     }
@@ -830,7 +870,15 @@ export default function Home() {
               onPress={() => setShowProfileAnalytics(true)}
               styles={styles}
             />
-            <ProfileRow icon="chatbubble-outline" label="Messages" styles={styles} />
+            <ProfileRow
+              icon="chatbubble-outline"
+              label="Messages"
+              onPress={() => {
+                setSelectedMessageConversationId(null);
+                setShowMessages(true);
+              }}
+              styles={styles}
+            />
             <ProfileRow icon="shield-checkmark-outline" label="Privacy" styles={styles} />
           </View>
           <View style={styles.profileGroup}>
@@ -907,7 +955,7 @@ export default function Home() {
             },
           ]}
         >
-          Vibes
+          VIBES
         </Animated.Text>
       </View>
     );
@@ -930,13 +978,13 @@ export default function Home() {
               require("../assets/store-anime.jpg"),
               require("../assets/store-home.jpg"),
               require("../assets/store-city.jpg"),
-              require("../assets/store-desktop.jpg"),
+              require("../assets/iPhone.jpg"),
               require("../assets/live-home.jpg"),
             ],
             [
               require("../assets/store-winner.jpg"),
               require("../assets/live-home.jpg"),
-              require("../assets/store-desktop.jpg"),
+              require("../assets/iPhone.jpg"),
               require("../assets/store-electronics.jpg"),
               require("../assets/store-home.jpg"),
             ],
@@ -1047,7 +1095,8 @@ export default function Home() {
         />
         {activeTab !== "Home" &&
         activeTab !== "Store" &&
-        activeTab !== "Search" ? (
+        activeTab !== "Search" &&
+        !showMessages ? (
           <View
             style={[
               styles.topBar,
@@ -1105,8 +1154,23 @@ export default function Home() {
           </View>
         ) : null}
 
-        {activeTab === "Home" ? (
+        {showMessages ? (
+          <MessagesScreen
+            selectedConversationId={selectedMessageConversationId}
+            onSelectConversation={setSelectedMessageConversationId}
+            onBack={() => {
+              if (selectedMessageConversationId) {
+                setSelectedMessageConversationId(null);
+              } else {
+                setShowMessages(false);
+              }
+            }}
+            insets={insets}
+          />
+        ) : activeTab === "Home" ? (
           renderHome()
+        ) : activeTab === "Search" || activeTab === "Store" ? (
+          renderContent()
         ) : (
           <ScrollView
             key={activeTab}
@@ -1127,7 +1191,9 @@ export default function Home() {
           </ScrollView>
         )}
 
-        {!showProfileSettings && !showProfileAnalytics ? (
+        {!showProfileSettings &&
+        !showProfileAnalytics &&
+        !(showMessages && selectedMessageConversationId) ? (
           <View
             style={[
               styles.bottomBar,
@@ -1148,6 +1214,8 @@ export default function Home() {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
                   setShowProfileAnalytics(false);
+                  setShowMessages(false);
+                  setSelectedMessageConversationId(null);
                 }}
               />
             ))}
@@ -1172,6 +1240,8 @@ export default function Home() {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
                   setShowProfileAnalytics(false);
+                  setShowMessages(false);
+                  setSelectedMessageConversationId(null);
                 }}
               />
             ))}
@@ -1389,10 +1459,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   splashWordmark: {
-    color: "#ffffff",
+    color: "#ffeb32",
     fontFamily: "wasraiders",
     fontSize: 88,
-    fontStyle: "italic",
     fontWeight: "700",
     letterSpacing: -4,
   },
@@ -1745,22 +1814,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 12,
   },
-  watchPurchaseButton: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    marginBottom: 10,
-    borderRadius: 22,
-    backgroundColor: "#ffffff",
-  },
-  watchPurchaseButtonText: {
-    color: "#18181b",
-    fontSize: 12,
-    fontWeight: "700",
-  },
   liveActions: {
     flexDirection: "row",
     flexShrink: 0,
@@ -2093,9 +2146,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   searchScreen: {
+    flex: 1,
     width: "100%",
     paddingHorizontal: 6,
     paddingTop: 8,
+  },
+  searchResultsScroll: {
+    flex: 1,
   },
   searchBar: {
     minHeight: 40,
@@ -2201,9 +2258,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   storeScreen: {
+    flex: 1,
     width: "100%",
     paddingHorizontal: 16,
     paddingTop: 10,
+  },
+  storeContentScroll: {
+    flex: 1,
   },
   storeSearchBar: {
     minHeight: 48,
@@ -2364,18 +2425,18 @@ const styles = StyleSheet.create({
   },
   productDetailScreen: {
     flex: 1,
-    backgroundColor: "#fcebed",
+    backgroundColor: "#000000",
   },
   productDetailHero: {
-    ...StyleSheet.absoluteFillObject,
+    flex: 1,
     backgroundColor: "#666465",
   },
   productDetailImageFrame: {
-    position: "absolute",
-    top: "18%",
-    right: 0,
-    bottom: "18%",
-    left: 0,
+    ...StyleSheet.absoluteFillObject,
+  },
+  productDetailImage: {
+    width: "100%",
+    height: "100%",
   },
   productDetailBackButton: {
     position: "absolute",
@@ -2400,10 +2461,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.54)",
   },
   productDetailPanel: {
-    position: "absolute",
-    right: 0,
-    bottom: 0,
-    left: 0,
     paddingHorizontal: 22,
     paddingTop: 10,
     paddingBottom: 18,
@@ -2878,12 +2935,50 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   watchTopBar: {
-    minHeight: 58,
+    minHeight: 62,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     backgroundColor: "transparent",
+  },
+  watchHostInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  watchHostCopy: {
+    marginLeft: 9,
+  },
+  watchHostMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 3,
+  },
+  watchHostName: {
+    maxWidth: 190,
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.65)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  watchFollowButton: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    backgroundColor: "#ffffff",
+  },
+  watchFollowText: {
+    color: "#18181b",
+    fontSize: 10,
+    fontWeight: "700",
   },
   watchAudienceCount: {
     flexDirection: "row",
@@ -2892,7 +2987,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: "rgba(0,0,0,0.28)",
+    backgroundColor: "rgba(0,0,0,0.42)",
   },
   watchAudienceText: {
     color: "#ffffff",
@@ -2911,6 +3006,64 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 12,
     fontWeight: "700",
+  },
+  watchLiveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginLeft: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 18,
+    backgroundColor: "#b50000",
+  },
+  watchLiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#ffffff",
+  },
+  watchLiveText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  watchLiveAudience: {
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 10,
+    marginLeft: 3,
+  },
+  watchSideActions: {
+    position: "absolute",
+    top: "25%",
+    right: 12,
+    alignItems: "center",
+    gap: 15,
+    zIndex: 3,
+  },
+  watchSideAction: {
+    alignItems: "center",
+  },
+  watchSideIcon: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 22,
+    backgroundColor: "rgba(20, 20, 20, 0.42)",
+  },
+  watchGiftIcon: {
+    backgroundColor: "#000000",
+  },
+  watchSideActionCount: {
+    marginTop: 3,
+    color: "#ffffff",
+    fontSize: 10,
+    fontWeight: "600",
+    textShadowColor: "rgba(0,0,0,0.75)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   watchShadeBottom: {
     position: "absolute",
@@ -2946,7 +3099,8 @@ const styles = StyleSheet.create({
   },
   watchCommentsArea: {
     flex: 1,
-    maxHeight: "52%",
+    maxHeight: "48%",
+    paddingRight: 44,
   },
   watchComments: {
     flex: 1,
@@ -2957,16 +3111,39 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   watchCommentItem: {
-    marginBottom: 8,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    marginBottom: 10,
+  },
+  watchCommentAvatar: {
+    width: 27,
+    height: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.36)",
+  },
+  watchCommentAvatarText: {
+    color: "#ffffff",
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  watchCommentCopy: {
+    flex: 1,
   },
   watchCommentAuthor: {
-    color: "rgba(255,255,255,0.76)",
-    fontSize: 11,
-    fontWeight: "600",
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.7)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   watchCommentMessage: {
     marginTop: 2,
-    color: "#ffffff",
+    color: "rgba(255,255,255,0.9)",
     fontSize: 12,
     lineHeight: 16,
     textShadowColor: "rgba(0,0,0,0.55)",
@@ -2977,53 +3154,102 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 8,
+    marginTop: 6,
   },
   commentComposer: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 54,
+    minHeight: 42,
     gap: 8,
-    paddingLeft: 15,
-    paddingRight: 6,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    paddingLeft: 14,
+    paddingRight: 5,
     borderRadius: 28,
-    backgroundColor: "rgba(24,24,27,0.68)",
+    backgroundColor: "rgba(40,40,40,0.76)",
   },
   commentInput: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 40,
     paddingVertical: 8,
     color: "#ffffff",
-    fontSize: 13,
+    fontSize: 12,
   },
   watchSendButton: {
-    width: 42,
-    height: 42,
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 21,
-    backgroundColor: "#ffffff",
   },
-  watchFooterAction: {
-    width: 50,
-    height: 50,
+  watchProductCard: {
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.24)",
+    borderRadius: 20,
+    backgroundColor: "rgba(45,45,45,0.76)",
+  },
+  watchProductDetails: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 9,
+  },
+  watchProductImage: {
+    width: 72,
+    height: 82,
+    borderRadius: 13,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  watchProductCopy: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  watchProductTitle: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  watchProductMeta: {
+    marginTop: 3,
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+  },
+  watchProductPrice: {
+    marginTop: 6,
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  watchBidButton: {
+    minHeight: 42,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 25,
-    backgroundColor: "rgba(24,24,27,0.68)",
+    borderRadius: 23,
+    backgroundColor: "#000000",
+  },
+  watchBidButtonText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  watchBuyNowButton: {
+    minHeight: 39,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 7,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+  },
+  watchBuyNowButtonText: {
+    color: "#000000",
+    fontSize: 13,
+    fontWeight: "700",
   },
   watchTopShareAction: {
     width: 40,
     height: 40,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-    borderRadius: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(0, 0, 0, 0.37)",
+    borderRadius: 100,
   },
   watchReactionLayer: {
     position: "absolute",

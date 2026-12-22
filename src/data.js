@@ -8,7 +8,7 @@ export const liveVideos = [
 
 export const liveThumbnails = [
   require("../assets/live-home.jpg"),
-  require("../assets/store-desktop.jpg"),
+  require("../assets/iPhone.jpg"),
   require("../assets/store-electronics.jpg"),
 ];
 
@@ -86,7 +86,7 @@ export const stores = [
     id: 2,
     name: "The Work Space",
     location: "Home and office",
-    image: require("../assets/store-desktop.jpg"),
+    image: require("../assets/iPhone.jpg"),
   },
   {
     id: 3,
@@ -109,7 +109,7 @@ export const storeProducts = [
     title: "Workspace setup",
     category: "Technology",
     price: 450,
-    image: require("../assets/store-desktop.jpg"),
+    image: require("../assets/iPhone.jpg"),
   },
   {
     id: 3,

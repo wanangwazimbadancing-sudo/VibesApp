@@ -1,0 +1,817 @@
+import { useMemo, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  Pressable,
+  Share,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+const initialConversations = [
+  {
+    id: "jack-king",
+    name: "Jack King",
+    initials: "JK",
+    avatarColor: "#e5ded2",
+    preview: "Is the apartment still available?",
+    time: "Now",
+    unread: 1,
+    isContact: true,
+    isOnline: true,
+    messages: [
+      {
+        id: "jack-1",
+        sender: "them",
+        text: "Hi! I'm interested in your property. Is it still available?",
+        time: "12:43 PM",
+      },
+      {
+        id: "jack-2",
+        sender: "me",
+        text: "Yes, it's still available! Would you like to schedule a viewing?",
+        time: "12:45 PM",
+      },
+      {
+        id: "jack-3",
+        sender: "them",
+        text: "Can you meet tomorrow?",
+        time: "12:48 PM",
+      },
+      {
+        id: "jack-4",
+        sender: "them",
+        text: "Please let me know when you're available.",
+        time: "11:50 AM",
+      },
+      {
+        id: "jack-5",
+        sender: "me",
+        text: "Sure.",
+        time: "12:43 PM",
+      },
+    ],
+  },
+  {
+    id: "michael",
+    name: "Michael",
+    initials: "M",
+    avatarColor: "#dfc3b9",
+    preview: "Is the apartment still available?",
+    time: "8:05 PM",
+    unread: 1,
+    isContact: true,
+    isOnline: false,
+    messages: [
+      {
+        id: "michael-1",
+        sender: "them",
+        text: "Is the apartment still available?",
+        time: "8:05 PM",
+      },
+    ],
+  },
+  {
+    id: "patel-g",
+    name: "Patel. G",
+    initials: "PG",
+    avatarColor: "#c7d7de",
+    preview: "A place to slow down.",
+    time: "1 hour ago",
+    unread: 0,
+    isContact: false,
+    isOnline: false,
+    messages: [
+      {
+        id: "patel-1",
+        sender: "them",
+        text: "A place to slow down.",
+        time: "11:20 AM",
+      },
+    ],
+  },
+  {
+    id: "johan-k",
+    name: "Johan. K",
+    initials: "JK",
+    avatarColor: "#d2d7bf",
+    preview: "A place to slow down.",
+    time: "Yesterday",
+    unread: 0,
+    isContact: false,
+    isOnline: false,
+    messages: [
+      {
+        id: "johan-1",
+        sender: "them",
+        text: "A place to slow down.",
+        time: "Yesterday",
+      },
+    ],
+  },
+];
+
+const filters = ["All", "Contacts", "Unknown", "New"];
+const emojiReactions = [
+  { emoji: "❤️", label: "heart" },
+  { emoji: "😂", label: "laugh" },
+  { emoji: "😮", label: "surprise" },
+  { emoji: "😢", label: "sad" },
+  { emoji: "🙏", label: "pray" },
+  { emoji: "👍", label: "thumbs up" },
+];
+
+function Avatar({ conversation, size = 42 }) {
+  return (
+    <View
+      style={[
+        styles.avatar,
+        { width: size, height: size, borderRadius: size / 2 },
+        { backgroundColor: conversation.avatarColor },
+      ]}
+    >
+      <Text style={styles.avatarText}>{conversation.initials}</Text>
+      {conversation.isOnline ? <View style={styles.onlineDot} /> : null}
+    </View>
+  );
+}
+
+export default function MessagesScreen({
+  selectedConversationId,
+  onSelectConversation,
+  onBack,
+  insets,
+}) {
+  const [conversations, setConversations] = useState(initialConversations);
+  const [query, setQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState("All");
+  const [draft, setDraft] = useState("");
+  const [isEmojiPickerVisible, setIsEmojiPickerVisible] = useState(false);
+  const messagesScrollRef = useRef(null);
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
+
+  const selectedConversation = conversations.find(
+    (conversation) => conversation.id === selectedConversationId,
+  );
+
+  const filteredConversations = useMemo(() => {
+    const searchTerm = query.trim().toLowerCase();
+
+    return conversations.filter((conversation) => {
+      const matchesSearch =
+        !searchTerm ||
+        conversation.name.toLowerCase().includes(searchTerm) ||
+        conversation.preview.toLowerCase().includes(searchTerm);
+      const matchesFilter =
+        activeFilter === "All" ||
+        (activeFilter === "Contacts" && conversation.isContact) ||
+        (activeFilter === "Unknown" && !conversation.isContact) ||
+        (activeFilter === "New" && conversation.unread > 0);
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [activeFilter, conversations, query]);
+
+  const sendMessage = async () => {
+    const text = draft.trim();
+    if (!text || !selectedConversation || isSendingMessage) return;
+
+    setIsSendingMessage(true);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      const message = {
+        id: `${selectedConversation.id}-${Date.now()}`,
+        sender: "me",
+        text,
+        time: "Now",
+      };
+
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === selectedConversation.id
+            ? {
+                ...conversation,
+                preview: text,
+                time: "Now",
+                unread: 0,
+                messages: [...conversation.messages, message],
+              }
+            : conversation,
+        ),
+      );
+      setDraft("");
+      setIsEmojiPickerVisible(false);
+    } finally {
+      setIsSendingMessage(false);
+    }
+  };
+
+  const inviteSomeone = () =>
+    Share.share({
+      message: "Join me on Vibes so we can connect and chat.",
+    });
+
+  const toggleEmojiPicker = () => {
+    const shouldShow = !isEmojiPickerVisible;
+    setIsEmojiPickerVisible(shouldShow);
+    if (shouldShow) Keyboard.dismiss();
+  };
+
+  if (selectedConversation) {
+    return (
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={styles.chatHeader}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to messages"
+            onPress={onBack}
+            style={styles.backButton}
+          >
+            <Ionicons name="chevron-back" size={22} color="#333333" />
+          </Pressable>
+          <Avatar conversation={selectedConversation} size={36} />
+          <View style={styles.chatHeaderCopy}>
+            <Text style={styles.chatName}>{selectedConversation.name}</Text>
+            <Text style={styles.chatPresence}>
+              {selectedConversation.isOnline ? "Online" : "Messages"}
+            </Text>
+          </View>
+        </View>
+
+        <ScrollView
+          ref={messagesScrollRef}
+          style={styles.chatMessages}
+          contentContainerStyle={styles.chatMessagesContent}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() =>
+            messagesScrollRef.current?.scrollToEnd({ animated: true })
+          }
+        >
+          <Text style={styles.dateDivider}>Today, Jun 14</Text>
+          {selectedConversation.messages.map((message) => (
+            <View
+              key={message.id}
+              style={[
+                styles.messageGroup,
+                message.sender === "me" && styles.messageGroupOutgoing,
+              ]}
+            >
+              <View
+                style={[
+                  styles.messageBubble,
+                  message.sender === "me" && styles.messageBubbleOutgoing,
+                ]}
+              >
+                <Text style={styles.messageText}>{message.text}</Text>
+              </View>
+              <Text style={styles.messageTime}>{message.time}</Text>
+            </View>
+          ))}
+        </ScrollView>
+
+        <View
+          style={[
+            styles.composerArea,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+          ]}
+        >
+          {isEmojiPickerVisible ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.emojiPicker}
+            >
+              {emojiReactions.map(({ emoji, label }) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Insert ${label} emoji`}
+                  onPress={() => setDraft((current) => `${current}${emoji}`)}
+                  style={styles.emojiOption}
+                >
+                  <Text style={styles.emojiOptionText}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+          <View style={styles.composer}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add emoji"
+              accessibilityState={{ expanded: isEmojiPickerVisible }}
+              onPress={toggleEmojiPicker}
+              style={styles.composerIcon}
+            >
+              <Ionicons name="happy-outline" size={20} color="#808080" />
+            </Pressable>
+            <TextInput
+              accessibilityLabel="Write a message"
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={sendMessage}
+              onFocus={() => setIsEmojiPickerVisible(false)}
+              placeholder="Enter text"
+              placeholderTextColor="#9b9b9b"
+              returnKeyType="send"
+              style={styles.composerInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Attach a file"
+              style={styles.composerIcon}
+            >
+              <Ionicons name="attach-outline" size={19} color="#858585" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={draft.trim() ? "Send message" : "Add a photo"}
+              accessibilityState={{ busy: isSendingMessage }}
+              disabled={isSendingMessage}
+              onPress={draft.trim() ? sendMessage : undefined}
+              style={styles.composerIcon}
+            >
+              {isSendingMessage ? (
+                <ActivityIndicator size="small" color="#808080" />
+              ) : (
+                <Ionicons
+                  name={draft.trim() ? "send" : "camera-outline"}
+                  size={18}
+                  color={draft.trim() ? "#808080" : "#858585"}
+                />
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.listHeader}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to profile"
+          onPress={onBack}
+          style={styles.backButton}
+        >
+          <Ionicons name="chevron-back" size={22} color="#333333" />
+        </Pressable>
+        <Text style={styles.listTitle}>Messages</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Video messages"
+          style={styles.headerAction}
+        >
+          <Ionicons name="camera-outline" size={20} color="#383838" />
+        </Pressable>
+      </View>
+
+      <View style={styles.searchRow}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={18} color="#929292" />
+          <TextInput
+            accessibilityLabel="Search messages"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search"
+            placeholderTextColor="#a1a1a1"
+            style={styles.searchInput}
+          />
+        </View>
+      </View>
+
+      <ScrollView
+        horizontal
+        style={styles.filterScroll}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterList}
+      >
+        {filters.map((filter) => (
+          <Pressable
+            key={filter}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeFilter === filter }}
+            onPress={() => setActiveFilter(filter)}
+            style={[
+              styles.filterChip,
+              activeFilter === filter && styles.filterChipActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.filterChipText,
+                activeFilter === filter && styles.filterChipTextActive,
+              ]}
+            >
+              {filter}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <ScrollView
+        style={styles.conversationList}
+        contentContainerStyle={[
+          styles.conversationListContent,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {conversations.length === 0 ? (
+          <View style={styles.emptyConversations}>
+            <Ionicons name="chatbubbles-outline" size={42} color="#888888" />
+            <Text style={styles.emptyConversationsTitle}>No chats yet</Text>
+            <Text style={styles.emptyConversationsDescription}>
+              Invite someone to start a conversation.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Invite someone to Vibes"
+              onPress={inviteSomeone}
+              style={styles.inviteButton}
+            >
+              <Ionicons name="person-add-outline" size={17} color="#ffffff" />
+              <Text style={styles.inviteButtonText}>Invite someone</Text>
+            </Pressable>
+          </View>
+        ) : filteredConversations.length === 0 ? (
+          <Text style={styles.noConversationsMatch}>
+            No conversations match your search or filter.
+          </Text>
+        ) : (
+          filteredConversations.map((conversation) => (
+            <Pressable
+              key={conversation.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Open conversation with ${conversation.name}`}
+              onPress={() => onSelectConversation(conversation.id)}
+              style={styles.conversationRow}
+            >
+              <Avatar conversation={conversation} size={42} />
+              <View style={styles.conversationCopy}>
+                <View style={styles.conversationTopLine}>
+                  <Text style={styles.conversationName}>
+                    {conversation.name}
+                  </Text>
+                  <Text style={styles.conversationTime}>
+                    {conversation.time}
+                  </Text>
+                </View>
+                <View style={styles.conversationBottomLine}>
+                  <Text numberOfLines={1} style={styles.conversationPreview}>
+                    {conversation.preview}
+                  </Text>
+                  {conversation.unread ? (
+                    <View style={styles.unreadBadge}>
+                      <Text style={styles.unreadText}>
+                        {conversation.unread}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = {
+  screen: {
+    flex: 1,
+    backgroundColor: "#f7f7f7",
+  },
+  listHeader: {
+    minHeight: 66,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    backgroundColor: "#ffffff",
+  },
+  backButton: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: "#f7f7f7",
+  },
+  listTitle: {
+    flex: 1,
+    marginLeft: 10,
+    color: "#292929",
+    fontSize: 22,
+    fontWeight: "600",
+  },
+  headerAction: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: "#f7f7f7",
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 8,
+    backgroundColor: "#ffffff",
+  },
+  searchBox: {
+    flex: 1,
+    height: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingHorizontal: 12,
+    borderRadius: 23,
+    backgroundColor: "#f3f3f3",
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 0,
+    color: "#333333",
+    fontSize: 14,
+  },
+  filterList: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: "#ffffff",
+  },
+  filterScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 56,
+  },
+  filterChip: {
+    minWidth: 62,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    backgroundColor: "#f1f1f1",
+  },
+  filterChipActive: {
+    backgroundColor: "#111111",
+  },
+  filterChipText: {
+    color: "#555555",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  filterChipTextActive: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  conversationList: {
+    flex: 1,
+  },
+  conversationListContent: {
+    flexGrow: 1,
+    justifyContent: "flex-start",
+    paddingHorizontal: 16,
+  },
+  emptyConversations: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  emptyConversationsTitle: {
+    marginTop: 12,
+    color: "#292929",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  emptyConversationsDescription: {
+    marginTop: 6,
+    color: "#888888",
+    fontSize: 13,
+    textAlign: "center",
+  },
+  inviteButton: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 18,
+    marginTop: 18,
+    borderRadius: 22,
+    backgroundColor: "#111111",
+  },
+  inviteButtonText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  noConversationsMatch: {
+    paddingVertical: 24,
+    color: "#888888",
+    fontSize: 13,
+    textAlign: "center",
+  },
+  conversationRow: {
+    minHeight: 70,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eeeeee",
+  },
+  avatar: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    color: "#454545",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  onlineDot: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 10,
+    height: 10,
+    borderWidth: 2,
+    borderColor: "#ffffff",
+    borderRadius: 5,
+    backgroundColor: "#39b36b",
+  },
+  conversationCopy: {
+    flex: 1,
+  },
+  conversationTopLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  conversationName: {
+    color: "#2b2b2b",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  conversationTime: {
+    color: "#999999",
+    fontSize: 10,
+  },
+  conversationBottomLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 3,
+  },
+  conversationPreview: {
+    flex: 1,
+    paddingRight: 8,
+    color: "#888888",
+    fontSize: 12,
+  },
+  unreadBadge: {
+    width: 16,
+    height: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: "#222222",
+  },
+  unreadText: {
+    color: "#ffffff",
+    fontSize: 9,
+    fontWeight: "700",
+  },
+  chatHeader: {
+    minHeight: 65,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eeeeee",
+    backgroundColor: "#ffffff",
+  },
+  chatHeaderCopy: {
+    flex: 1,
+  },
+  chatName: {
+    color: "#292929",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  chatPresence: {
+    marginTop: 2,
+    color: "#888888",
+    fontSize: 10,
+  },
+  chatMessages: {
+    flex: 1,
+  },
+  chatMessagesContent: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 18,
+  },
+  dateDivider: {
+    alignSelf: "center",
+    marginBottom: 22,
+    color: "#999999",
+    fontSize: 10,
+  },
+  messageGroup: {
+    alignSelf: "flex-start",
+    maxWidth: "84%",
+    marginBottom: 16,
+  },
+  messageGroupOutgoing: {
+    alignSelf: "flex-end",
+  },
+  messageBubble: {
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 15,
+    backgroundColor: "#ffffff",
+  },
+  messageBubbleOutgoing: {
+    backgroundColor: "#eeeeee",
+  },
+  messageText: {
+    color: "#333333",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  messageTime: {
+    marginTop: 5,
+    color: "#999999",
+    fontSize: 9,
+  },
+  composerArea: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#eeeeee",
+    backgroundColor: "#ffffff",
+  },
+  emojiPicker: {
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderRadius: 18,
+    backgroundColor: "#f3f3f3",
+  },
+  emojiOption: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: "#ffffff",
+  },
+  emojiOptionText: {
+    fontSize: 23,
+  },
+  composer: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    borderWidth: 1,
+    borderColor: "#ededed",
+    borderRadius: 24,
+    backgroundColor: "#f8f8f8",
+  },
+  composerIcon: {
+    width: 34,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+  },
+  composerInput: {
+    flex: 1,
+    minHeight: 40,
+    paddingVertical: 7,
+    color: "#333333",
+    fontSize: 13,
+  },
+};

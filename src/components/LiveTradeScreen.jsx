@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { creatorSubscriptionTiers } from "../data";
+import CreatorSubscriptionModal from "./CreatorSubscriptionModal";
 import {
   Animated,
   BackHandler,
+  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -45,6 +48,15 @@ export default function LiveTradeScreen({
   const [commentText, setCommentText] = useState("");
   const [reactionBursts, setReactionBursts] = useState([]);
   const [isPaused, setIsPaused] = useState(false);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isLiked, setIsLiked] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSubscribed, setIsSubscribed] = useState(false);
+  const [isSubscriptionModalVisible, setIsSubscriptionModalVisible] =
+    useState(false);
+  const [selectedSubscriptionTier, setSelectedSubscriptionTier] = useState(
+    creatorSubscriptionTiers[0].id,
+  );
   const commentsScrollRef = useRef(null);
   const nextReactionId = useRef(0);
   const player = useVideoPlayer(trade.video, (videoPlayer) => {
@@ -179,24 +191,102 @@ export default function LiveTradeScreen({
         pointerEvents="box-none"
       >
         <View style={styles.watchTopBar} pointerEvents="box-none">
-          <View
-            accessibilityLabel={`${trade.host}'s profile`}
-            style={styles.watchAvatar}
+          <View style={styles.watchHostInfo}>
+            <View
+              accessibilityLabel={`${trade.host}'s profile`}
+              style={styles.watchAvatar}
+            >
+              <Text style={styles.watchAvatarText}>
+                {trade.host
+                  .split(" ")
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.watchHostCopy}>
+              <Text numberOfLines={1} style={styles.watchHostName}>
+                {trade.host}
+              </Text>
+              <View style={styles.watchHostMetaRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isFollowing }}
+                  onPress={() => setIsFollowing((current) => !current)}
+                  style={styles.watchFollowButton}
+                >
+                  <Ionicons
+                    name={isFollowing ? "checkmark" : "person-add-outline"}
+                    size={11}
+                    color="#18181b"
+                  />
+                  <Text style={styles.watchFollowText}>
+                    {isFollowing ? "Following" : "Follow"}
+                  </Text>
+                </Pressable>
+                <View style={styles.watchLiveBadge}>
+                  <View style={styles.watchLiveDot} />
+                  <Text style={styles.watchLiveText}>LIVE</Text>
+                  <Ionicons name="eye-outline" size={12} color="#ffffff" />
+                  <Text style={styles.watchLiveAudience}>
+                    {trade.viewers.toLocaleString()}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.watchSideActions} pointerEvents="box-none">
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open creator subscription options"
+            onPress={() => setIsSubscriptionModalVisible(true)}
+            style={styles.watchSideAction}
           >
-            <Text style={styles.watchAvatarText}>
-              {trade.host
-                .split(" ")
-                .map((part) => part[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase()}
-            </Text>
-          </View>
-          <View accessible style={styles.watchAudienceCount}>
-            <Text style={styles.watchAudienceText}>
-              Live{trade.viewers > 0 ? ` • ${trade.viewers.toLocaleString()}` : ""}
-            </Text>
-          </View>
+            <View style={[styles.watchSideIcon, styles.watchGiftIcon]}>
+              <Ionicons name="gift-outline" size={23} color="#ffffff" />
+            </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isLiked ? "Unlike live video" : "Like live video"}
+            accessibilityState={{ selected: isLiked }}
+            onPress={() => {
+              setIsLiked((current) => !current);
+              sendReaction("❤️");
+            }}
+            style={styles.watchSideAction}
+          >
+            <View style={styles.watchSideIcon}>
+              <Ionicons
+                name={isLiked ? "heart" : "heart-outline"}
+                size={23}
+                color={isLiked ? "#ffffff" : "#ffffff"}
+              />
+            </View>
+            <Text style={styles.watchSideActionCount}>1.2k</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? "Remove saved item" : "Save item"}
+            accessibilityState={{ selected: isSaved }}
+            onPress={() => setIsSaved((current) => !current)}
+            style={styles.watchSideAction}
+          >
+            <View style={styles.watchSideIcon}>
+              <Ionicons
+                name={isSaved ? "bookmark" : "bookmark-outline"}
+                size={21}
+                color="#ffffff"
+              />
+            </View>
+            <Text style={styles.watchSideActionCount}>320</Text>
+          </Pressable>
+
+          
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Share live video"
@@ -207,9 +297,11 @@ export default function LiveTradeScreen({
             }
             style={styles.watchTopShareAction}
           >
-            <Ionicons name="share-outline" size={17} color="#000000" />
+            <Ionicons name="share-outline" size={17} color="#ffffff" />
           </Pressable>
         </View>
+
+        
 
         <View style={styles.watchContent} pointerEvents="box-none">
           <View style={styles.watchCommentsArea} pointerEvents="none">
@@ -227,31 +319,27 @@ export default function LiveTradeScreen({
             >
               {comments.map((comment) => (
                 <View key={comment.id} style={styles.watchCommentItem}>
-                  <Text style={styles.watchCommentAuthor}>
-                    @{comment.author.replace(/\s+/g, "")}
-                  </Text>
-                  <Text style={styles.watchCommentMessage}>
-                    {comment.message}
-                  </Text>
+                  <View style={styles.watchCommentAvatar}>
+                    <Text style={styles.watchCommentAvatarText}>
+                      {comment.author.slice(0, 1).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.watchCommentCopy}>
+                    <Text style={styles.watchCommentAuthor}>
+                      @{comment.author.replace(/\s+/g, "")}
+                    </Text>
+                    <Text style={styles.watchCommentMessage}>
+                      {comment.message}
+                    </Text>
+                  </View>
                 </View>
               ))}
             </ScrollView>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Buy ${product.title} for $${product.price.toFixed(2)}`}
-            onPress={() => onPurchase(product)}
-            style={styles.watchPurchaseButton}
-          >
-            <Text style={styles.watchPurchaseButtonText}>
-              Buy ${product.price.toFixed(2)}
-            </Text>
-            <Ionicons name="arrow-forward" size={16} color="#18181b" />
-          </Pressable>
           <View
             style={[
               styles.watchComposerRow,
-              { marginBottom: Math.max(insets.bottom, 4) },
+              { marginBottom: 10 },
             ]}
           >
             <View style={styles.commentComposer}>
@@ -260,8 +348,8 @@ export default function LiveTradeScreen({
                 value={commentText}
                 onChangeText={setCommentText}
                 onSubmitEditing={submitComment}
-                placeholder="Comment..."
-                placeholderTextColor="rgba(255,255,255,0.72)"
+                placeholder="Say something..."
+                placeholderTextColor="rgba(255,255,255,0.76)"
                 returnKeyType="send"
                 style={styles.commentInput}
               />
@@ -271,16 +359,49 @@ export default function LiveTradeScreen({
                 onPress={submitComment}
                 style={styles.watchSendButton}
               >
-                <Ionicons name="paper-plane" size={18} color="#000000" />
+                <Ionicons name="paper-plane" size={18} color="#fff" />
               </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.watchProductCard}>
+            <View style={styles.watchProductDetails}>
+              <Image
+                source={product.image}
+                resizeMode="cover"
+                style={styles.watchProductImage}
+              />
+              <View style={styles.watchProductCopy}>
+                <Text numberOfLines={1} style={styles.watchProductTitle}>
+                  {product.title}
+                </Text>
+                <Text numberOfLines={1} style={styles.watchProductMeta}>
+                  {product.category}
+                </Text>
+                <Text style={styles.watchProductPrice}>
+                  ${product.price.toFixed(2)}
+                </Text>
+              </View>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Like live video"
-              onPress={() => sendReaction("❤️")}
-              style={styles.watchFooterAction}
+              accessibilityLabel={`Place a bid on ${product.title} at $${product.price.toFixed(2)}`}
+              onPress={() => onPurchase(product)}
+              style={styles.watchBidButton}
             >
-              <Ionicons name="heart" size={22} color="#e60000" />
+              <Text style={styles.watchBidButtonText}>
+                Place Bid ${product.price.toFixed(2)}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Buy ${product.title} for $${product.price.toFixed(2)}`}
+              onPress={() => onPurchase(product)}
+              style={styles.watchBuyNowButton}
+            >
+              <Text style={styles.watchBuyNowButtonText}>
+                Buy Now ${product.price.toFixed(2)}
+              </Text>
             </Pressable>
           </View>
           <View
@@ -324,6 +445,19 @@ export default function LiveTradeScreen({
           </View>
         </View>
       </SafeAreaView>
+      <CreatorSubscriptionModal
+        visible={isSubscriptionModalVisible}
+        hostName={trade.host}
+        isSubscribed={isSubscribed}
+        selectedTierId={selectedSubscriptionTier}
+        onClose={() => setIsSubscriptionModalVisible(false)}
+        onSelectTier={setSelectedSubscriptionTier}
+        onConfirm={() => {
+          setIsSubscribed(true);
+          setIsSubscriptionModalVisible(false);
+        }}
+        styles={styles}
+      />
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Animated,
@@ -7,7 +7,6 @@ import {
   PanResponder,
   Pressable,
   StatusBar,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -97,7 +96,7 @@ export default function StoreProductDetailScreen({
         <View style={styles.productDetailImageFrame} pointerEvents="none">
           <Image
             source={product.image}
-            style={StyleSheet.absoluteFill}
+            style={styles.productDetailImage}
             resizeMode="contain"
           />
         </View>
