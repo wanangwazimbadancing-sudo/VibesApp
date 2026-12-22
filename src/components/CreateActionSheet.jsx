@@ -5,6 +5,7 @@ import {
   Alert,
   Animated,
   BackHandler,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,

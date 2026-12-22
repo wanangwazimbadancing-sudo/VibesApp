@@ -18,6 +18,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   BRAND_COLOR,
   initialSearchHistory,
@@ -47,7 +48,8 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState("Home");
   const [authMode, setAuthMode] = useState("login");
-  const [showAuth, setShowAuth] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [showAuth, setShowAuth] = useState(false);
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
   const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
@@ -911,6 +913,99 @@ export default function Home() {
     );
   }
 
+  if (showOnboarding) {
+    return (
+      <SafeAreaView style={styles.onboardingScreen} edges={["top", "bottom"]}>
+        <StatusBar barStyle="light-content" backgroundColor="#14171c" />
+        <View pointerEvents="none" style={styles.onboardingCollage}>
+          {[
+            [
+              require("../assets/store-city.jpg"),
+              require("../assets/store-electronics.jpg"),
+              require("../assets/live-home.jpg"),
+              require("../assets/store-anime.jpg"),
+              require("../assets/store-winner.jpg"),
+            ],
+            [
+              require("../assets/store-anime.jpg"),
+              require("../assets/store-home.jpg"),
+              require("../assets/store-city.jpg"),
+              require("../assets/store-desktop.jpg"),
+              require("../assets/live-home.jpg"),
+            ],
+            [
+              require("../assets/store-winner.jpg"),
+              require("../assets/live-home.jpg"),
+              require("../assets/store-desktop.jpg"),
+              require("../assets/store-electronics.jpg"),
+              require("../assets/store-home.jpg"),
+            ],
+          ].map((column, columnIndex) => (
+            <View key={columnIndex} style={styles.onboardingCollageColumn}>
+              {column.map((source, imageIndex) => (
+                <Image
+                  key={imageIndex}
+                  source={source}
+                  resizeMode="cover"
+                  style={styles.onboardingCollageImage}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            "rgba(10, 11, 12, 0.18)",
+            "rgba(10, 11, 12, 0.42)",
+            "rgba(0, 0, 0, 0.98)",
+          ]}
+          locations={[0, 0.48, 1]}
+          style={styles.onboardingShade}
+        />
+        <View style={styles.onboardingContent}>
+          <View style={styles.onboardingBrand}>
+            <View style={styles.onboardingLogo}>
+              <Ionicons name="infinite-outline" size={72} color="#ffffff" />
+            </View>
+            <Text style={styles.onboardingBrandName}>Vibes</Text>
+            <Text style={styles.onboardingTagline}>Discover. Connect. Trade.</Text>
+          </View>
+
+          <View style={styles.onboardingActions}>
+            <Text style={styles.onboardingLegal}>
+              By tapping on "Get Started", you agree to our{"\n"}
+              <Text style={styles.onboardingLegalLink}>Privacy Policy</Text>
+              {" & "}
+              <Text style={styles.onboardingLegalLink}>Terms of Service</Text>
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setAuthMode("signup");
+                setShowOnboarding(false);
+                setShowAuth(true);
+              }}
+              style={styles.onboardingPrimaryButton}
+            >
+              <Text style={styles.onboardingPrimaryButtonText}>Get Started</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowOnboarding(false)}
+              style={styles.onboardingGuestButton}
+            >
+              <Text style={styles.onboardingGuestButtonText}>
+                Continue as a guest
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (showAuth) {
     if (authMode === "reset") {
       return (
@@ -1295,10 +1390,104 @@ const styles = StyleSheet.create({
   },
   splashWordmark: {
     color: "#ffffff",
+    fontFamily: "wasraiders",
     fontSize: 88,
     fontStyle: "italic",
     fontWeight: "700",
     letterSpacing: -4,
+  },
+  onboardingScreen: {
+    flex: 1,
+    overflow: "hidden",
+    backgroundColor: "#08090a",
+  },
+  onboardingCollage: {
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: "row",
+    gap: 5,
+    paddingHorizontal: 5,
+  },
+  onboardingCollageColumn: {
+    flex: 1,
+    gap: 5,
+  },
+  onboardingCollageImage: {
+    flex: 1,
+    width: "100%",
+    borderRadius: 13,
+  },
+  onboardingShade: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  onboardingContent: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 28,
+    paddingTop: 88,
+    paddingBottom: 34,
+  },
+  onboardingBrand: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  onboardingLogo: {
+    width: 106,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  onboardingBrandName: {
+    color: "#ffffff",
+    fontSize: 46,
+    lineHeight: 54,
+    fontWeight: "500",
+    letterSpacing: -2,
+  },
+  onboardingTagline: {
+    marginTop: 2,
+    color: "#e5e5e5",
+    fontSize: 17,
+    textAlign: "center",
+  },
+  onboardingActions: {
+    width: "100%",
+    alignItems: "center",
+  },
+  onboardingLegal: {
+    marginBottom: 22,
+    color: "#dedede",
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  onboardingLegalLink: {
+    color: "#d5b879",
+  },
+  onboardingPrimaryButton: {
+    width: "100%",
+    height: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 30,
+    backgroundColor: "#ffffff",
+  },
+  onboardingPrimaryButtonText: {
+    color: "#111111",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  onboardingGuestButton: {
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
+  },
+  onboardingGuestButtonText: {
+    color: "#ffffff",
+    fontSize: 14,
   },
   topBar: {
     height: 54,
