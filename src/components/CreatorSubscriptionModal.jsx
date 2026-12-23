@@ -46,7 +46,7 @@ export default function CreatorSubscriptionModal({
               onPress={onClose}
               style={styles.creatorSubscriptionCloseButton}
             >
-              <Ionicons name="close" size={21} color="#18181b" />
+              <Ionicons name="close" size={21} color="#f5f5f5" />
             </Pressable>
           </View>
           <View style={styles.creatorSubscriptionOptions}>

@@ -235,7 +235,7 @@ export default function MessagesScreen({
             onPress={onBack}
             style={styles.backButton}
           >
-            <Ionicons name="chevron-back" size={22} color="#333333" />
+            <Ionicons name="chevron-back" size={22} color="#f5f5f5" />
           </Pressable>
           <Avatar conversation={selectedConversation} size={36} />
           <View style={styles.chatHeaderCopy}>
@@ -270,7 +270,14 @@ export default function MessagesScreen({
                   message.sender === "me" && styles.messageBubbleOutgoing,
                 ]}
               >
-                <Text style={styles.messageText}>{message.text}</Text>
+                <Text
+                  style={[
+                    styles.messageText,
+                    message.sender === "me" && styles.messageTextOutgoing,
+                  ]}
+                >
+                  {message.text}
+                </Text>
               </View>
               <Text style={styles.messageTime}>{message.time}</Text>
             </View>
@@ -363,7 +370,7 @@ export default function MessagesScreen({
           onPress={onBack}
           style={styles.backButton}
         >
-          <Ionicons name="chevron-back" size={22} color="#333333" />
+          <Ionicons name="chevron-back" size={22} color="#f5f5f5" />
         </Pressable>
         <Text style={styles.listTitle}>Messages</Text>
         <Pressable
@@ -371,7 +378,7 @@ export default function MessagesScreen({
           accessibilityLabel="Video messages"
           style={styles.headerAction}
         >
-          <Ionicons name="camera-outline" size={20} color="#383838" />
+          <Ionicons name="camera-outline" size={20} color="#f5f5f5" />
         </Pressable>
       </View>
 
@@ -439,7 +446,7 @@ export default function MessagesScreen({
               onPress={inviteSomeone}
               style={styles.inviteButton}
             >
-              <Ionicons name="person-add-outline" size={17} color="#ffffff" />
+              <Ionicons name="person-add-outline" size={17} color="#000000" />
               <Text style={styles.inviteButtonText}>Invite someone</Text>
             </Pressable>
           </View>
@@ -490,14 +497,14 @@ export default function MessagesScreen({
 const styles = {
   screen: {
     flex: 1,
-    backgroundColor: "#f7f7f7",
+    backgroundColor: "#000000",
   },
   listHeader: {
     minHeight: 66,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   backButton: {
     width: 38,
@@ -505,12 +512,12 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 19,
-    backgroundColor: "#f7f7f7",
+    backgroundColor: "#171717",
   },
   listTitle: {
     flex: 1,
     marginLeft: 10,
-    color: "#292929",
+    color: "#f5f5f5",
     fontSize: 22,
     fontWeight: "600",
   },
@@ -520,7 +527,7 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 19,
-    backgroundColor: "#f7f7f7",
+    backgroundColor: "#171717",
   },
   searchRow: {
     flexDirection: "row",
@@ -529,7 +536,7 @@ const styles = {
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 8,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   searchBox: {
     flex: 1,
@@ -539,19 +546,19 @@ const styles = {
     gap: 9,
     paddingHorizontal: 12,
     borderRadius: 23,
-    backgroundColor: "#f3f3f3",
+    backgroundColor: "#171717",
   },
   searchInput: {
     flex: 1,
     paddingVertical: 0,
-    color: "#333333",
+    color: "#f5f5f5",
     fontSize: 14,
   },
   filterList: {
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   filterScroll: {
     flexGrow: 0,
@@ -565,18 +572,18 @@ const styles = {
     justifyContent: "center",
     paddingHorizontal: 15,
     borderRadius: 20,
-    backgroundColor: "#f1f1f1",
+    backgroundColor: "#222222",
   },
   filterChipActive: {
-    backgroundColor: "#111111",
+    backgroundColor: "#ffffff",
   },
   filterChipText: {
-    color: "#555555",
+    color: "#d4d4d8",
     fontSize: 12,
     fontWeight: "500",
   },
   filterChipTextActive: {
-    color: "#ffffff",
+    color: "#000000",
     fontWeight: "700",
   },
   conversationList: {
@@ -595,13 +602,13 @@ const styles = {
   },
   emptyConversationsTitle: {
     marginTop: 12,
-    color: "#292929",
+    color: "#f5f5f5",
     fontSize: 18,
     fontWeight: "600",
   },
   emptyConversationsDescription: {
     marginTop: 6,
-    color: "#888888",
+    color: "#a1a1aa",
     fontSize: 13,
     textAlign: "center",
   },
@@ -614,16 +621,16 @@ const styles = {
     paddingHorizontal: 18,
     marginTop: 18,
     borderRadius: 22,
-    backgroundColor: "#111111",
+    backgroundColor: "#ffffff",
   },
   inviteButtonText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 13,
     fontWeight: "600",
   },
   noConversationsMatch: {
     paddingVertical: 24,
-    color: "#888888",
+    color: "#a1a1aa",
     fontSize: 13,
     textAlign: "center",
   },
@@ -633,14 +640,14 @@ const styles = {
     alignItems: "center",
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#eeeeee",
+    borderBottomColor: "#262626",
   },
   avatar: {
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    color: "#454545",
+    color: "#18181b",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -651,7 +658,7 @@ const styles = {
     width: 10,
     height: 10,
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: "#000000",
     borderRadius: 5,
     backgroundColor: "#39b36b",
   },
@@ -664,12 +671,12 @@ const styles = {
     justifyContent: "space-between",
   },
   conversationName: {
-    color: "#2b2b2b",
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "600",
   },
   conversationTime: {
-    color: "#999999",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   conversationBottomLine: {
@@ -681,7 +688,7 @@ const styles = {
   conversationPreview: {
     flex: 1,
     paddingRight: 8,
-    color: "#888888",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   unreadBadge: {
@@ -704,20 +711,20 @@ const styles = {
     gap: 9,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#eeeeee",
-    backgroundColor: "#ffffff",
+    borderBottomColor: "#262626",
+    backgroundColor: "#000000",
   },
   chatHeaderCopy: {
     flex: 1,
   },
   chatName: {
-    color: "#292929",
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "600",
   },
   chatPresence: {
     marginTop: 2,
-    color: "#888888",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   chatMessages: {
@@ -732,7 +739,7 @@ const styles = {
   dateDivider: {
     alignSelf: "center",
     marginBottom: 22,
-    color: "#999999",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   messageGroup: {
@@ -747,27 +754,30 @@ const styles = {
     paddingHorizontal: 13,
     paddingVertical: 10,
     borderRadius: 15,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#2563eb",
   },
   messageBubbleOutgoing: {
-    backgroundColor: "#eeeeee",
+    backgroundColor: "#ffffff",
   },
   messageText: {
-    color: "#333333",
+    color: "#f5f5f5",
     fontSize: 13,
     lineHeight: 18,
   },
+  messageTextOutgoing: {
+    color: "#000000",
+  },
   messageTime: {
     marginTop: 5,
-    color: "#999999",
+    color: "#a1a1aa",
     fontSize: 9,
   },
   composerArea: {
     paddingHorizontal: 14,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#eeeeee",
-    backgroundColor: "#ffffff",
+    borderTopColor: "#262626",
+    backgroundColor: "#000000",
   },
   emojiPicker: {
     alignItems: "center",
@@ -776,7 +786,7 @@ const styles = {
     paddingVertical: 6,
     marginBottom: 8,
     borderRadius: 18,
-    backgroundColor: "#f3f3f3",
+    backgroundColor: "#171717",
   },
   emojiOption: {
     width: 40,
@@ -784,7 +794,7 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#222222",
   },
   emojiOptionText: {
     fontSize: 23,
@@ -796,9 +806,9 @@ const styles = {
     gap: 4,
     paddingHorizontal: 7,
     borderWidth: 1,
-    borderColor: "#ededed",
+    borderColor: "#333333",
     borderRadius: 24,
-    backgroundColor: "#f8f8f8",
+    backgroundColor: "#171717",
   },
   composerIcon: {
     width: 34,
@@ -811,7 +821,7 @@ const styles = {
     flex: 1,
     minHeight: 40,
     paddingVertical: 7,
-    color: "#333333",
+    color: "#f5f5f5",
     fontSize: 13,
   },
 };

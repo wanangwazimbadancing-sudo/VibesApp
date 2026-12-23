@@ -135,7 +135,7 @@ export default function SubscriptionPlansModal({
               onPress={closeSubscriptionDialog}
               style={styles.subscriptionBackButton}
             >
-              <Ionicons name="arrow-back" size={20} color="#18181b" />
+              <Ionicons name="arrow-back" size={20} color="#f5f5f5" />
             </Pressable>
             <View style={styles.subscriptionBillingToggle}>
               {["Annual", "Monthly"].map((cycle) => (

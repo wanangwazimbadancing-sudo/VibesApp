@@ -91,7 +91,7 @@ export default function StoreProductDetailScreen({
 
   return (
     <SafeAreaView style={styles.productDetailScreen} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fcebed" />
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <View style={styles.productDetailHero}>
         <View style={styles.productDetailImageFrame} pointerEvents="none">
           <Image
@@ -152,7 +152,7 @@ export default function StoreProductDetailScreen({
                 <Ionicons
                   name={isFavorite ? "heart" : "heart-outline"}
                   size={21}
-                  color={isFavorite ? "#e11d48" : "#18181b"}
+                  color={isFavorite ? "#e11d48" : "#f5f5f5"}
                 />
               </Pressable>
             </View>

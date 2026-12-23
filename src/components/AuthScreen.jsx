@@ -1,20 +1,14 @@
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import {ActivityIndicator,Pressable,ScrollView,StatusBar,Text,TextInput,View,} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { signIn, signUp } from "../lib/auth";
+
 
 export default function AuthScreen({
   mode,
   initialEmail,
   onModeChange,
-  onContinueAsGuest,
   onForgotPassword,
   styles,
 }) {
@@ -25,40 +19,51 @@ export default function AuthScreen({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const isSignUp = mode === "signup";
+  const [loading, setLoading] = useState(false);
 
   const changeMode = (nextMode) => {
     setStatusMessage("");
     onModeChange(nextMode);
   };
 
-  const submitAuth = () => {
-    if (!email.trim() || !password) {
-      setStatusMessage("Enter your email and password to continue.");
-      return;
+const submitAuth = async () => {
+  if (!email.trim() || !password) {
+    setStatusMessage("Enter your email and password to continue.");
+    return;
+  }
+
+  if (isSignUp && password !== confirmPassword) {
+    setStatusMessage("Your passwords do not match.");
+    return;
+  }
+
+  setLoading(true);
+  setStatusMessage("");
+
+  try {
+    if (isSignUp) {
+      const data = await signUp(email.trim(), password);
+      if (!data.session) {
+        setStatusMessage("Check your email to confirm your account.");
+      }
+    } else {
+      await signIn(email.trim(), password);
     }
+  } catch (err) {
+    setStatusMessage(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
 
-    if (isSignUp && password !== confirmPassword) {
-      setStatusMessage("Your passwords do not match.");
-      return;
-    }
-
-    setStatusMessage("Authentication is not connected yet.");
-  };
-
-  const renderPasswordField = (
-    label,
-    value,
-    onChangeText,
-    isVisible,
-    onToggleVisibility,
-  ) => (
+  const renderPasswordField = (label,value,onChangeText,isVisible,onToggleVisibility,) => (
     <View style={styles.authField}>
       <Text style={styles.authFieldLabel}>{label}</Text>
       <View style={styles.authInputWrap}>
         <Ionicons
           name="lock-closed-outline"
           size={17}
-          color="#666666"
+          color="#a1a1aa"
           style={styles.authInputIcon}
         />
         <TextInput
@@ -80,7 +85,7 @@ export default function AuthScreen({
           <Ionicons
             name={isVisible ? "eye-outline" : "eye-off-outline"}
             size={18}
-            color="#666666"
+            color="#a1a1aa"
           />
         </Pressable>
       </View>
@@ -89,31 +94,15 @@ export default function AuthScreen({
 
   return (
     <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <ScrollView
         style={styles.authScroll}
         contentContainerStyle={styles.authContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isSignUp ? "Back to log in" : "Continue as guest"}
-          onPress={() =>
-            isSignUp ? changeMode("login") : onContinueAsGuest()
-          }
-          style={styles.authBackButton}
-        >
-          <Ionicons name="arrow-back" size={20} color="#444444" />
-        </Pressable>
-
-        <Text style={styles.authTitle}>
-          {isSignUp ? "Create Account" : "Welcome Back"}
-        </Text>
-        <Text style={styles.authSubtitle}>
-          {isSignUp
-            ? "Create your account for daily updates"
-            : "Sign in to continue to Vibes marketplace"}
+        <Text style={[styles.authTitle, { marginTop: 0 }]}>
+          {isSignUp ? "Create an account" : "Log in to your account"}
         </Text>
 
         <View style={styles.authForm}>
@@ -123,7 +112,7 @@ export default function AuthScreen({
               <Ionicons
                 name="mail-outline"
                 size={17}
-                color="#666666"
+                color="#a1a1aa"
                 style={styles.authInputIcon}
               />
               <TextInput
@@ -171,11 +160,24 @@ export default function AuthScreen({
 
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ busy: loading, disabled: loading }}
           onPress={submitAuth}
-          style={styles.authPrimaryButton}
+          disabled={loading}
+          style={[styles.authPrimaryButton, { flexDirection: "row", gap: 8 }]}
         >
+          {loading ? (
+            <ActivityIndicator
+              accessibilityLabel="Processing authentication"
+              size="small"
+              color="#000000"
+            />
+          ) : null}
           <Text style={styles.authPrimaryButtonText}>
-            {isSignUp ? "Create Account" : "Log In"}
+            {loading
+              ? "Processing..."
+              : isSignUp
+                ? "Create Account"
+                : "Log In"}
           </Text>
         </Pressable>
 
@@ -196,7 +198,7 @@ export default function AuthScreen({
           onPress={() => setStatusMessage("Google sign-in is not connected yet.")}
           style={styles.authSocialButton}
         >
-          <Text style={styles.authGoogleMark}>G</Text>
+          <Ionicons name="logo-google" size={24} color="#ffffff" />
           <Text style={styles.authSocialButtonText}>Sign in with Google</Text>
         </Pressable>
         <Pressable
@@ -204,8 +206,8 @@ export default function AuthScreen({
           onPress={() => setStatusMessage("Apple sign-in is not connected yet.")}
           style={styles.authSocialButton}
         >
-          <Ionicons name="logo-apple" size={18} color="#111111" />
-          <Text style={styles.authSocialButtonText}>Sign in with Apple</Text>
+          <Ionicons name="logo-facebook" size={24} color="#1877F2" />
+          <Text style={styles.authSocialButtonText}>Sign in with Facebook</Text>
         </Pressable>
 
         <View style={styles.authFooter}>

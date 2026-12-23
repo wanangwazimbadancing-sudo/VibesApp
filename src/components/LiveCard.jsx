@@ -73,6 +73,9 @@ export default function LiveCard({ trade, isActive, onPress, styles }) {
           </View>
         </Pressable>
         <View style={styles.liveCopy}>
+          <Text numberOfLines={2} style={styles.liveStreamTitle}>
+            {trade.title}
+          </Text>
           <View style={styles.liveHostRow}>
             <Pressable
               accessibilityRole="button"
@@ -91,7 +94,7 @@ export default function LiveCard({ trade, isActive, onPress, styles }) {
                 onPress={() => setIsFollowing((current) => !current)}
                 style={styles.liveActionButton}
               >
-                <Ionicons name="person-add-outline" size={12} color="#18181b" />
+                <Ionicons name="person-add-outline" size={12} color="#f5f5f5" />
                 <Text style={styles.liveActionText}>
                   {isFollowing ? "Following" : "Follow"}
                 </Text>
@@ -105,7 +108,7 @@ export default function LiveCard({ trade, isActive, onPress, styles }) {
                 <Ionicons
                   name="notifications-outline"
                   size={12}
-                  color="#ffffff"
+                  color="#000000"
                 />
                 <Text
                   style={[styles.liveActionText, styles.subscribeButtonText]}

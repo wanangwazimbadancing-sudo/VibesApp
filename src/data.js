@@ -1,4 +1,4 @@
-export const BRAND_COLOR = "#000000";
+export const BRAND_COLOR = "#ffffff";
 
 export const liveVideos = [
   require("../assets/Clothes.mp4"),
@@ -16,6 +16,7 @@ export const liveTrades = [
   {
     id: 1,
     host: "Wanangwa zimba",
+    title: "Modern home finds and styling",
     viewers: 248,
     language: "English",
     productId: 1,
@@ -23,6 +24,7 @@ export const liveTrades = [
   {
     id: 2,
     host: "Wanangwa omega zimba",
+    title: "Building a clean workspace",
     viewers: 132,
     language: "English",
     productId: 2,
@@ -30,6 +32,7 @@ export const liveTrades = [
   {
     id: 3,
     host: "Happy zimba",
+    title: "Motivation and mindset",
     viewers: 876,
     language: "English",
     productId: 3,
@@ -37,6 +40,7 @@ export const liveTrades = [
   {
     id: 4,
     host: "J cole",
+    title: "Drawing anime artwork live",
     viewers: 94,
     language: "English",
     productId: 4,
@@ -44,6 +48,7 @@ export const liveTrades = [
   {
     id: 5,
     host: "Morgan Reed",
+    title: "Favorite tech gear and reviews",
     viewers: 521,
     language: "English",
     productId: 5,
@@ -51,6 +56,7 @@ export const liveTrades = [
   {
     id: 6,
     host: "Casey Rivera",
+    title: "A live city photography walk",
     viewers: 307,
     language: "English",
     productId: 6,
@@ -58,6 +64,7 @@ export const liveTrades = [
   {
     id: 7,
     host: "Riley Chen",
+    title: "Styling the new collection",
     viewers: 116,
     language: "English",
     productId: 1,
@@ -65,6 +72,7 @@ export const liveTrades = [
   {
     id: 8,
     host: "Avery Brooks",
+    title: "Live tech setup tour",
     viewers: 403,
     language: "English",
     productId: 2,

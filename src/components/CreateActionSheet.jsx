@@ -302,7 +302,7 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
               <Ionicons
                 name={acceptedLiveRules ? "checkbox" : "square-outline"}
                 size={20}
-                color={acceptedLiveRules ? BRAND_COLOR : "#71717a"}
+                color={acceptedLiveRules ? BRAND_COLOR : "#a1a1aa"}
               />
               <Text style={styles.createRulesAgreementText}>
                 I agree to the live-selling rules
@@ -395,7 +395,7 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
                   onPress={() => setActiveAction(null)}
                   style={styles.createSheetHeaderButton}
                 >
-                  <Ionicons name="chevron-back" size={21} color="#18181b" />
+                  <Ionicons name="chevron-back" size={21} color="#f5f5f5" />
                 </Pressable>
               ) : (
                 <View style={styles.createSheetHeaderButton} />

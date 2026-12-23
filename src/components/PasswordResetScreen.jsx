@@ -77,7 +77,7 @@ export default function PasswordResetScreen({
         <Ionicons
           name="lock-closed-outline"
           size={17}
-          color="#666666"
+          color="#a1a1aa"
           style={styles.authInputIcon}
         />
         <TextInput
@@ -99,7 +99,7 @@ export default function PasswordResetScreen({
           <Ionicons
             name={isVisible ? "eye-outline" : "eye-off-outline"}
             size={18}
-            color="#666666"
+            color="#a1a1aa"
           />
         </Pressable>
       </View>
@@ -108,7 +108,7 @@ export default function PasswordResetScreen({
 
   return (
     <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <ScrollView
         style={styles.authScroll}
         contentContainerStyle={styles.authContent}
@@ -129,7 +129,7 @@ export default function PasswordResetScreen({
           }}
           style={styles.authBackButton}
         >
-          <Ionicons name="arrow-back" size={20} color="#444444" />
+          <Ionicons name="arrow-back" size={20} color="#d4d4d8" />
         </Pressable>
         <Text style={styles.authStepIndicator}>STEP {step} OF 3</Text>
         <Text style={styles.authTitle}>
@@ -155,7 +155,7 @@ export default function PasswordResetScreen({
                 <Ionicons
                   name="mail-outline"
                   size={17}
-                  color="#666666"
+                  color="#a1a1aa"
                   style={styles.authInputIcon}
                 />
                 <TextInput

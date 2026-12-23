@@ -45,7 +45,7 @@ export function BottomNavigationTab({ tab, isActive, onPress, styles, brandColor
       <Ionicons
         name={isActive && tab.activeIcon ? tab.activeIcon : tab.icon}
         size={24}
-        color={isActive ? brandColor : "#71717a"}
+        color={isActive ? brandColor : "#a1a1aa"}
       />
       <Text style={[styles.tabLabel, isActive && styles.activeTabLabel]}>
         {tab.label}
@@ -62,10 +62,10 @@ export function ProfileRow({ icon, label, onPress, styles }) {
       style={styles.profileRow}
     >
       <View style={styles.profileRowIcon}>
-        <Ionicons name={icon} size={18} color="#3f3a35" />
+        <Ionicons name={icon} size={18} color="#d4d4d8" />
       </View>
       <Text style={styles.profileRowLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color="#57534e" />
+      <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
     </Pressable>
   );
 }

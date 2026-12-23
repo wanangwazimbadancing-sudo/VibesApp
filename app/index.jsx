@@ -1,43 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  Animated,
-  BackHandler,
-  FlatList,
-  Image,
-  Modal,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import {Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
+import {SafeAreaView,useSafeAreaInsets,} from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  BRAND_COLOR,
-  initialSearchHistory,
-  liveTrades,
-  storeCategories,
-  storePriceRanges,
-  storeProducts,
-  stores,
-  tabs,
-} from "../src/data";
+import {BRAND_COLOR,initialSearchHistory,liveTrades,storeCategories,storePriceRanges,storeProducts,stores,tabs,} from "../src/data";
 import AnalyticsScreen from "../src/components/AnalyticsScreen";
 import AuthScreen from "../src/components/AuthScreen";
-import {
-  BottomNavigationTab,
-  ProfileRow,
-  SectionTitle,
-} from "../src/components/CommonComponents";
+import { useAuth } from "../src/lib/AuthContext";
+import { signOut } from "../src/lib/auth";
+import {BottomNavigationTab,ProfileRow,SectionTitle,} from "../src/components/CommonComponents";
 import CreateActionSheet from "../src/components/CreateActionSheet";
 import LiveCard from "../src/components/LiveCard";
 import LiveTradeScreen from "../src/components/LiveTradeScreen";
@@ -55,6 +26,7 @@ const adPreferenceOptions = [
 export default function Home() {
   const { width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { session, loading } = useAuth();
   const [activeTab, setActiveTab] = useState("Home");
   const [authMode, setAuthMode] = useState("login");
   const [showOnboarding, setShowOnboarding] = useState(true);
@@ -151,6 +123,16 @@ export default function Home() {
   useEffect(() => {
     setActiveVideo(null);
   }, [activeTab]);
+
+  useEffect(() => {
+    if (session) {
+      setShowOnboarding(false);
+      setShowAuth(false);
+      setProfileEmail(session.user.email);
+    } else {
+      setProfileEmail("user@vibes.app");
+    }
+  }, [session]);
 
   useEffect(() => {
     if (!showProfileAnalytics) return undefined;
@@ -487,7 +469,7 @@ export default function Home() {
               <Ionicons
                 name={showGenderOptions ? "chevron-up" : "chevron-down"}
                 size={18}
-                color="#3f3f46"
+                color="#a1a1aa"
               />
             </Pressable>
             {showGenderOptions ? (
@@ -511,7 +493,7 @@ export default function Home() {
                           : "radio-button-off"
                       }
                       size={19}
-                      color={gender === option ? BRAND_COLOR : "#52525b"}
+                      color={gender === option ? BRAND_COLOR : "#a1a1aa"}
                     />
                   </Pressable>
                 ))}
@@ -650,8 +632,8 @@ export default function Home() {
                         size={18}
                         color={
                           favoriteProducts.has(product.id)
-                            ? "#000"
-                            : "#71717a"
+                            ? "#ffffff"
+                            : "#a1a1aa"
                         }
                       />
                     </Pressable>
@@ -666,13 +648,13 @@ export default function Home() {
                         key={star}
                         name="star"
                         size={12}
-                        color="#18181b"
+                        color="#fbbf24"
                       />
                     ))}
                     <Ionicons
                       name="star-half"
                       size={12}
-                      color="#18181b"
+                      color="#fbbf24"
                     />
                     <Text style={styles.searchRatingText}>4.2 (12)</Text>
                   </View>
@@ -696,7 +678,7 @@ export default function Home() {
       return (
         <View style={styles.storeScreen}>
           <View style={styles.storeSearchBar}>
-            <Ionicons name="search" size={19} color="#52525b" />
+            <Ionicons name="search" size={19} color="#a1a1aa" />
             <TextInput
               accessibilityLabel="Search store products"
               value={storeSearch}
@@ -716,7 +698,7 @@ export default function Home() {
               <Ionicons
                 name={showStoreFilters ? "close" : "options-outline"}
                 size={20}
-                color="#ffffff"
+                color="#000000"
               />
             </Pressable>
           </View>
@@ -846,7 +828,7 @@ export default function Home() {
                       }
                       size={19}
                       color={
-                        favoriteProducts.has(product.id) ? "#000" : "#52525b"
+                        favoriteProducts.has(product.id) ? "#e11d48" : "#f5f5f5"
                       }
                     />
                   </Pressable>
@@ -923,6 +905,19 @@ export default function Home() {
               styles={styles}
             />
             <ProfileRow icon="shield-checkmark-outline" label="Privacy" styles={styles} />
+            <ProfileRow
+              icon={session ? "log-out-outline" : "log-in-outline"}
+              label={session ? "Log Out" : "Log In"}
+              onPress={() => {
+                if (session) {
+                  signOut().catch(console.error);
+                } else {
+                  setAuthMode("login");
+                  setShowAuth(true);
+                }
+              }}
+              styles={styles}
+            />
           </View>
           <View style={styles.profileGroup}>
             <Text style={styles.profileGroupTitle}>Preferences</Text>
@@ -993,115 +988,86 @@ export default function Home() {
     );
   }
 
-  if (showSplash) {
+  if (showSplash || loading) {
     return (
       <View style={styles.splashScreen}>
-        <StatusBar barStyle="light-content" backgroundColor={BRAND_COLOR} />
-        <Animated.Text
+        <StatusBar barStyle="light-content" backgroundColor="#000000" />
+        <Animated.Image
+          accessibilityLabel="Naa logo"
+          source={require("../assets/naa-logo.png")}
+          resizeMode="contain"
           style={[
-            styles.splashWordmark,
+            styles.splashLogo,
             {
               opacity: splashOpacity,
               transform: [{ scale: splashScale }],
             },
           ]}
-        >
-          VIBES
-        </Animated.Text>
+        />
       </View>
     );
   }
 
   if (showOnboarding) {
     return (
-      <SafeAreaView style={styles.onboardingScreen} edges={["top", "bottom"]}>
-        <StatusBar barStyle="light-content" backgroundColor="#14171c" />
-        <View pointerEvents="none" style={styles.onboardingCollage}>
-          {[
-            [
-              require("../assets/store-city.jpg"),
-              require("../assets/store-electronics.jpg"),
-              require("../assets/live-home.jpg"),
-              require("../assets/store-anime.jpg"),
-              require("../assets/store-winner.jpg"),
-            ],
-            [
-              require("../assets/store-anime.jpg"),
-              require("../assets/store-home.jpg"),
-              require("../assets/store-city.jpg"),
-              require("../assets/iPhone.jpg"),
-              require("../assets/live-home.jpg"),
-            ],
-            [
-              require("../assets/store-winner.jpg"),
-              require("../assets/live-home.jpg"),
-              require("../assets/iPhone.jpg"),
-              require("../assets/store-electronics.jpg"),
-              require("../assets/store-home.jpg"),
-            ],
-          ].map((column, columnIndex) => (
-            <View key={columnIndex} style={styles.onboardingCollageColumn}>
-              {column.map((source, imageIndex) => (
-                <Image
-                  key={imageIndex}
-                  source={source}
-                  resizeMode="cover"
-                  style={styles.onboardingCollageImage}
-                />
-              ))}
-            </View>
-          ))}
-        </View>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[
-            "rgba(10, 11, 12, 0.18)",
-            "rgba(10, 11, 12, 0.42)",
-            "rgba(0, 0, 0, 0.98)",
-          ]}
-          locations={[0, 0.48, 1]}
-          style={styles.onboardingShade}
-        />
-        <View style={styles.onboardingContent}>
-          <View style={styles.onboardingBrand}>
-            <View style={styles.onboardingLogo}>
-              <Ionicons name="infinite-outline" size={72} color="#ffffff" />
-            </View>
-            <Text style={styles.onboardingBrandName}>Vibes</Text>
-            <Text style={styles.onboardingTagline}>Discover. Connect. Trade.</Text>
-          </View>
-
-          <View style={styles.onboardingActions}>
-            <Text style={styles.onboardingLegal}>
-              By tapping on "Get Started", you agree to our{"\n"}
-              <Text style={styles.onboardingLegalLink}>Privacy Policy</Text>
-              {" & "}
-              <Text style={styles.onboardingLegalLink}>Terms of Service</Text>
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setAuthMode("signup");
-                setShowOnboarding(false);
-                setShowAuth(true);
-              }}
-              style={styles.onboardingPrimaryButton}
-            >
-              <Text style={styles.onboardingPrimaryButtonText}>Get Started</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowOnboarding(false)}
-              style={styles.onboardingGuestButton}
-            >
-              <Text style={styles.onboardingGuestButtonText}>
-                Continue as a guest
+      <View style={styles.onboardingScreen}>
+        <SafeAreaView
+          style={styles.onboardingSafeArea}
+          edges={["top", "bottom"]}
+        >
+          <StatusBar
+            barStyle="light-content"
+            backgroundColor="#000000"
+          />
+          <View style={styles.onboardingContent}>
+            <View style={styles.onboardingCopy}>
+              <Image
+                source={require("../assets/naa-logo.png")}
+                resizeMode="contain"
+                accessibilityLabel="Naa logo"
+                style={styles.onboardingLogo}
+              />
+              <Text style={styles.onboardingTitle}>
+                Discover{"\n"}trending styles
               </Text>
-            </Pressable>
+              <Text style={styles.onboardingTagline}>
+                Find your next favorite, connect with creators, and trade live.
+              </Text>
+              <Text style={styles.onboardingLegal}>
+                By continuing, you agree to our{" "}
+                <Text style={styles.onboardingLegalLink}>Privacy Policy</Text>
+                {" & "}
+                <Text style={styles.onboardingLegalLink}>Terms of Service</Text>
+              </Text>
+            </View>
+
+            <View style={styles.onboardingActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Get started"
+                onPress={() => {
+                  setAuthMode("signup");
+                  setShowOnboarding(false);
+                  setShowAuth(true);
+                }}
+                style={styles.onboardingPrimaryButton}
+              >
+                <Text style={styles.onboardingPrimaryButtonText}>Start</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowOnboarding(false)}
+                style={styles.onboardingGuestButton}
+              >
+                <Text style={styles.onboardingGuestButtonText}>
+                  Continue as a guest
+                </Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
-      </SafeAreaView>
+        </SafeAreaView>
+      </View>
     );
   }
 
@@ -1121,7 +1087,6 @@ export default function Home() {
         mode={authMode}
         initialEmail={authEmail}
         onModeChange={setAuthMode}
-        onContinueAsGuest={() => setShowAuth(false)}
         styles={styles}
         onForgotPassword={(email) => {
           setAuthEmail(email);
@@ -1141,8 +1106,8 @@ export default function Home() {
         edges={["top"]}
       >
         <StatusBar
-          barStyle="dark-content"
-          backgroundColor={showProfileAnalytics ? "#f5f3ef" : "#ffffff"}
+          barStyle="light-content"
+          backgroundColor="#000000"
         />
         {activeTab !== "Home" &&
         activeTab !== "Store" &&
@@ -1175,7 +1140,7 @@ export default function Home() {
                   <Ionicons
                     name="chevron-back"
                     size={21}
-                    color="#18181b"
+                    color="#f5f5f5"
                   />
                 </Pressable>
                 <Text
@@ -1277,7 +1242,7 @@ export default function Home() {
               style={styles.createTabSlot}
             >
               <View style={styles.createTabButton}>
-                <Ionicons name="add" size={31} color="#ffffff" />
+                <Ionicons name="add" size={31} color="#000000" />
               </View>
             </Pressable>
             {tabs.slice(2).map((tab) => (
@@ -1344,7 +1309,7 @@ export default function Home() {
                   onPress={() => setIsAdPreferencesVisible(false)}
                   style={styles.adPreferencesCloseButton}
                 >
-                  <Ionicons name="close" size={20} color="#52525b" />
+                  <Ionicons name="close" size={20} color="#a1a1aa" />
                 </Pressable>
               </View>
               <Text style={styles.adPreferencesDescription}>
@@ -1390,11 +1355,11 @@ const styles = StyleSheet.create({
   appRoot: {
     flex: 1,
     width: "100%",
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   authSafeArea: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   authScroll: {
     flex: 1,
@@ -1404,7 +1369,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 12,
     paddingBottom: 22,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
   authBackButton: {
     width: 44,
@@ -1412,26 +1377,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#e5e5e5",
+    borderColor: "#333333",
     borderRadius: 22,
-    backgroundColor: "#f8f8f8",
+    backgroundColor: "#141414",
   },
   authStepIndicator: {
     marginTop: 18,
-    color: "#777777",
+    color: "#a1a1aa",
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.8,
   },
   authTitle: {
     marginTop: 22,
-    color: "#222222",
+    color: "#f5f5f5",
     fontSize: 22,
     fontWeight: "800",
   },
   authSubtitle: {
     marginTop: 5,
-    color: "#777777",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   authForm: {
@@ -1442,7 +1407,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   authFieldLabel: {
-    color: "#353535",
+    color: "#d4d4d8",
     fontSize: 12,
     fontWeight: "600",
   },
@@ -1450,10 +1415,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#e3e3e3",
-    borderRadius: 25,
-    backgroundColor: "#ffffff",
+    borderWidth: .5,
+    borderColor: "#333333",
+    borderRadius: 10,
+    backgroundColor: "#111111",
     shadowColor: "#000000",
     shadowOpacity: 0.05,
     shadowRadius: 5,
@@ -1467,7 +1432,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 46,
     paddingHorizontal: 11,
-    color: "#222222",
+    color: "#f5f5f5",
     fontSize: 12,
   },
   authCodeInput: {
@@ -1486,7 +1451,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   authForgotText: {
-    color: "#444444",
+    color: "#d4d4d8",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -1500,10 +1465,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 16,
     borderRadius: 27,
-    backgroundColor: "#252525",
+    backgroundColor: "#ffffff",
   },
   authPrimaryButtonText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 13,
     fontWeight: "700",
   },
@@ -1523,10 +1488,10 @@ const styles = StyleSheet.create({
   authDividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "#a1a1a1",
+    backgroundColor: "#3f3f46",
   },
   authDividerText: {
-    color: "#333333",
+    color: "#d4d4d8",
     fontSize: 13,
   },
   authSocialButton: {
@@ -1536,18 +1501,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 9,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#e5e5e5",
-    borderRadius: 25,
-    backgroundColor: "#ffffff",
+    borderRadius: 24,
+    backgroundColor: "#171717",
   },
-  authGoogleMark: {
-    color: "#4285f4",
-    fontSize: 17,
-    fontWeight: "800",
-  },
+
   authSocialButtonText: {
-    color: "#333333",
+    color: "#f5f5f5",
     fontSize: 12,
     fontWeight: "600",
   },
@@ -1558,11 +1517,11 @@ const styles = StyleSheet.create({
     paddingTop: 19,
   },
   authFooterText: {
-    color: "#777777",
+    color: "#a1a1aa",
     fontSize: 11,
   },
   authFooterLink: {
-    color: "#222222",
+    color: "#f5f5f5",
     fontSize: 11,
     fontWeight: "700",
   },
@@ -1571,74 +1530,58 @@ const styles = StyleSheet.create({
     width: "100%",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: BRAND_COLOR,
+    backgroundColor: "#000000",
   },
   safeArea: {
     flex: 1,
     width: "100%",
-    backgroundColor: "#ffffff",
+    backgroundColor: "#000000",
   },
-  splashWordmark: {
-    color: "#ffeb32",
-    fontFamily: "wasraiders",
-    fontSize: 88,
-    fontWeight: "700",
-    letterSpacing: -4,
+  splashLogo: {
+    width: 220,
+    height: 220,
   },
   onboardingScreen: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: "#08090a",
+    backgroundColor: "#000000",
   },
-  onboardingCollage: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 5,
-  },
-  onboardingCollageColumn: {
+  onboardingSafeArea: {
     flex: 1,
-    gap: 5,
-  },
-  onboardingCollageImage: {
-    flex: 1,
-    width: "100%",
-    borderRadius: 13,
-  },
-  onboardingShade: {
-    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "transparent",
   },
   onboardingContent: {
     flex: 1,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     paddingHorizontal: 28,
-    paddingTop: 88,
-    paddingBottom: 34,
+    paddingBottom: 8,
   },
-  onboardingBrand: {
-    flex: 1,
+  onboardingCopy: {
     alignItems: "center",
-    justifyContent: "center",
+    width: "100%",
+    marginBottom: 26,
   },
   onboardingLogo: {
-    width: 106,
-    height: 92,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
+    width: 200,
+    height: 200,
+    marginBottom: 28,
   },
-  onboardingBrandName: {
+  onboardingTitle: {
     color: "#ffffff",
-    fontSize: 46,
-    lineHeight: 54,
-    fontWeight: "500",
-    letterSpacing: -2,
+    fontFamily: "serif",
+    fontSize: 48,
+    fontStyle: "italic",
+    lineHeight: 50,
+    textAlign: "center",
+    letterSpacing: -1,
   },
   onboardingTagline: {
-    marginTop: 2,
-    color: "#e5e5e5",
-    fontSize: 17,
+    maxWidth: 310,
+    marginTop: 12,
+    color: "#f0f0f0",
+    fontSize: 14,
+    lineHeight: 20,
     textAlign: "center",
   },
   onboardingActions: {
@@ -1646,71 +1589,72 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   onboardingLegal: {
-    marginBottom: 22,
-    color: "#dedede",
-    fontSize: 12,
-    lineHeight: 18,
+    marginTop: 22,
+    color: "#d4d4d4",
+    fontSize: 10,
+    lineHeight: 15,
     textAlign: "center",
   },
   onboardingLegalLink: {
-    color: "#d5b879",
+    color: "#ffffff",
+    textDecorationLine: "underline",
   },
   onboardingPrimaryButton: {
     width: "100%",
     height: 56,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 30,
+    borderRadius: 32,
     backgroundColor: "#ffffff",
   },
   onboardingPrimaryButtonText: {
     color: "#111111",
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "600",
   },
   onboardingGuestButton: {
-    minHeight: 48,
+    minHeight: 42,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 8,
+    marginTop: 5,
   },
   onboardingGuestButtonText: {
-    color: "#ffffff",
-    fontSize: 14,
+    color: "#e5e5e5",
+    fontSize: 13,
   },
   topBar: {
     height: 54,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e4e4e7",
+    borderBottomColor: "#262626",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   topBarTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 19,
     fontWeight: "400",
   },
   profileTopBar: {
     borderBottomWidth: 0,
-    backgroundColor: "#f0ede7",
+    backgroundColor: "#000000",
   },
   profileSettingsTopBar: {
-    backgroundColor: "#f7f5f1",
+    backgroundColor: "#000000",
   },
   analyticsSafeArea: {
-    backgroundColor: "#f5f3ef",
+    backgroundColor: "#000000",
   },
   analyticsTopBar: {
     borderBottomWidth: 0,
-    backgroundColor: "#f5f3ef",
+    backgroundColor: "#000000",
   },
   analyticsBackButton: {
     marginLeft: -6,
   },
   analyticsTopBarTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 19,
   },
   profileEditButton: {
@@ -1729,7 +1673,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   profileSettingsTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontFamily: "serif",
     fontSize: 16,
     fontWeight: "600",
@@ -1759,7 +1703,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     flexShrink: 1,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 19,
     fontWeight: "700",
   },
@@ -1767,7 +1711,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     padding: 3,
     borderRadius: 9,
-    backgroundColor: "#f4f4f5",
+    backgroundColor: "#171717",
   },
   segment: {
     paddingVertical: 7,
@@ -1783,12 +1727,12 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   segmentText: {
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 13,
     fontWeight: "600",
   },
   activeSegmentText: {
-    color: "#18181b",
+    color: "#000000",
   },
   featuredFrame: {
     height: 214,
@@ -1805,8 +1749,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderRadius: 17,
     borderWidth: 1,
-    borderColor: "#e4e4e7",
-    backgroundColor: "#f4f4f5",
+    borderColor: "#262626",
+    backgroundColor: "#111111",
   },
   featuredBackOne: {
     left: "12%",
@@ -1835,8 +1779,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
-    backgroundColor: "#ffffffa0",
-    color: "#645c48",
+    backgroundColor: "rgba(0, 0, 0, 0.72)",
+    color: "#ffffff",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
@@ -1879,7 +1823,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#d4d4d8",
+    backgroundColor: "#333333",
   },
   activePaginationDot: {
     width: 19,
@@ -1894,7 +1838,7 @@ const styles = StyleSheet.create({
     width: "100%",
     aspectRatio: 16 / 9,
     overflow: "hidden",
-    backgroundColor: "#e4e4e7",
+    backgroundColor: "#111111",
   },
   liveCardBadge: {
     position: "absolute",
@@ -1952,12 +1896,12 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 4,
     borderWidth: 1,
-    borderColor: "#d4d4d8",
+    borderColor: "#333333",
     borderRadius: 8,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#171717",
   },
   liveActionText: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 10,
     fontWeight: "600",
   },
@@ -1966,7 +1910,7 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_COLOR,
   },
   subscribeButtonText: {
-    color: "#ffffff",
+    color: "#000000",
   },
   creatorSubscriptionOverlay: {
     flex: 1,
@@ -1980,7 +1924,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   creatorSubscriptionHeader: {
     flexDirection: "row",
@@ -1989,13 +1933,13 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   creatorSubscriptionTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 20,
     fontWeight: "700",
   },
   creatorSubscriptionSubtitle: {
     marginTop: 4,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 13,
   },
   creatorSubscriptionCloseButton: {
@@ -2004,7 +1948,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 19,
-    backgroundColor: "#f4f4f5",
+    backgroundColor: "#222222",
   },
   creatorSubscriptionOptions: {
     gap: 10,
@@ -2016,22 +1960,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 1,
-    borderColor: "#e4e4e7",
+    borderColor: "#333333",
     borderRadius: 14,
-    backgroundColor: "#fafafa",
+    backgroundColor: "#171717",
   },
   creatorSubscriptionOptionSelected: {
     borderColor: BRAND_COLOR,
-    backgroundColor: "#f4f4f5",
+    backgroundColor: "#222222",
   },
   creatorSubscriptionOptionName: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 15,
     fontWeight: "700",
   },
   creatorSubscriptionOptionPrice: {
     marginTop: 3,
-    color: "#52525b",
+    color: "#d4d4d8",
     fontSize: 13,
     fontWeight: "600",
   },
@@ -2044,7 +1988,7 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_COLOR,
   },
   creatorSubscriptionConfirmText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 15,
     fontWeight: "700",
   },
@@ -2059,7 +2003,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    backgroundColor: "#fffaf9",
+    backgroundColor: "#111111",
   },
   adPreferencesHandle: {
     alignSelf: "center",
@@ -2067,7 +2011,7 @@ const styles = StyleSheet.create({
     height: 4,
     marginBottom: 10,
     borderRadius: 2,
-    backgroundColor: "#ded3d4",
+    backgroundColor: "#3f3f46",
   },
   adPreferencesHeader: {
     flexDirection: "row",
@@ -2075,7 +2019,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   adPreferencesTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 22,
     fontWeight: "700",
   },
@@ -2085,12 +2029,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 18,
-    backgroundColor: "#f4f4f5",
+    backgroundColor: "#222222",
   },
   adPreferencesDescription: {
     marginTop: 4,
     marginBottom: 10,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 13,
   },
   adPreferenceOption: {
@@ -2100,11 +2044,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e4e4e7",
+    borderBottomColor: "#333333",
   },
   adPreferenceOptionLabel: {
     flex: 1,
-    color: "#27272a",
+    color: "#e4e4e7",
     fontSize: 14,
   },
   adPreferencesDoneButton: {
@@ -2113,10 +2057,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 16,
     borderRadius: 27,
-    backgroundColor: "#000000",
+    backgroundColor: "#ffffff",
   },
   adPreferencesDoneText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -2132,7 +2076,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: "#f1f3f5",
+    backgroundColor: "#111111",
   },
   subscriptionDialogHeader: {
     height: 48,
@@ -2147,14 +2091,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#222222",
   },
   subscriptionBillingToggle: {
     height: 40,
     padding: 3,
     flexDirection: "row",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#171717",
   },
   subscriptionBillingOption: {
     minWidth: 76,
@@ -2164,21 +2108,21 @@ const styles = StyleSheet.create({
     borderRadius: 17,
   },
   subscriptionBillingOptionSelected: {
-    backgroundColor: "#626f7f",
+    backgroundColor: "#ffffff",
   },
   subscriptionBillingText: {
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 12,
     fontWeight: "700",
   },
   subscriptionBillingTextSelected: {
-    color: "#ffffff",
+    color: "#000000",
   },
   subscriptionDialogTitle: {
     marginTop: 8,
     marginBottom: 14,
     paddingHorizontal: 16,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 28,
     fontWeight: "700",
   },
@@ -2193,16 +2137,16 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 18,
     borderWidth: 2,
-    borderColor: "#dfe5ea",
+    borderColor: "#333333",
     borderRadius: 30,
-    backgroundColor: "#dfe7ec",
+    backgroundColor: "#171717",
   },
   subscriptionPlanCardSelected: {
     borderColor: "#d6ea27",
-    backgroundColor: "#dfe7ec",
+    backgroundColor: "#222222",
   },
   subscriptionPlanCardDark: {
-    backgroundColor: "#626f7f",
+    backgroundColor: "#262626",
   },
   subscriptionTextLight: {
     color: "#ffffff",
@@ -2229,11 +2173,11 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   subscriptionPopularText: {
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   subscriptionPlanName: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 17,
     fontWeight: "700",
   },
@@ -2243,7 +2187,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   subscriptionPrice: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 40,
     fontWeight: "500",
     letterSpacing: -2,
@@ -2251,14 +2195,14 @@ const styles = StyleSheet.create({
   subscriptionPriceMeta: {
     marginLeft: 8,
     marginBottom: 6,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 11,
     lineHeight: 16,
   },
   subscriptionPlanDescription: {
     minHeight: 54,
     marginTop: 12,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 11,
     lineHeight: 17,
   },
@@ -2273,7 +2217,7 @@ const styles = StyleSheet.create({
   },
   subscriptionFeatureText: {
     flex: 1,
-    color: "#52525b",
+    color: "#d4d4d8",
     fontSize: 11,
   },
   subscriptionConfirmButton: {
@@ -2286,7 +2230,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   subscriptionConfirmButtonText: {
-    color: "#18181b",
+    color: "#000000",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -2296,10 +2240,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#e4e4e7",
+    backgroundColor: "#222222",
   },
   avatarText: {
-    color: "#27272a",
+    color: "#f5f5f5",
     fontSize: 13,
     fontWeight: "700",
   },
@@ -2307,11 +2251,17 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: 1,
   },
+  liveStreamTitle: {
+    marginBottom: 8,
+    color: "#f5f5f5",
+    fontSize: 15,
+    fontWeight: "700",
+  },
   liveTitle: {
     minWidth: 0,
-    color: "#18181b",
-    fontSize: 14,
-    fontWeight: "700",
+    color: "#d4d4d8",
+    fontSize: 12,
+    fontWeight: "600",
   },
   liveHostButton: {
     flex: 1,
@@ -2319,7 +2269,7 @@ const styles = StyleSheet.create({
   },
   mutedText: {
     marginTop: 4,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 13,
   },
   chipRow: {
@@ -2332,8 +2282,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
-    backgroundColor: "#f4f4f5",
-    color: "#52525b",
+    backgroundColor: "#171717",
+    color: "#d4d4d8",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -2354,13 +2304,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 20,
     borderRadius: 14,
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#171717",
   },
   searchBarInput: {
     flex: 1,
     minHeight: 40,
     paddingVertical: 0,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 14,
   },
   recentSearchSection: {
@@ -2368,7 +2318,7 @@ const styles = StyleSheet.create({
   },
   recentSearchHeading: {
     marginBottom: 8,
-    color: "#8a8a8a",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   recentSearchRow: {
@@ -2378,12 +2328,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   recentSearchText: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 13,
   },
   searchSectionHeading: {
     marginBottom: 12,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -2400,7 +2350,7 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
     borderRadius: 14,
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#111111",
   },
   searchProductImage: {
     width: "100%",
@@ -2415,16 +2365,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 17,
-    backgroundColor: "rgba(255,255,255,0.9)",
+    backgroundColor: "rgba(0,0,0,0.78)",
   },
   searchMerchantName: {
     marginTop: 7,
-    color: "#52525b",
+    color: "#a1a1aa",
     fontSize: 11,
   },
   searchProductTitle: {
     marginTop: 1,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 12,
   },
   searchRatingRow: {
@@ -2435,18 +2385,18 @@ const styles = StyleSheet.create({
   },
   searchRatingText: {
     marginLeft: 3,
-    color: "#52525b",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   searchProductPrice: {
     marginTop: 1,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 12,
   },
   emptyText: {
     paddingVertical: 24,
     textAlign: "center",
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 14,
   },
   storeScreen: {
@@ -2467,13 +2417,13 @@ const styles = StyleSheet.create({
     paddingRight: 5,
     marginBottom: 14,
     borderRadius: 16,
-    backgroundColor: "#f1f1f1",
+    backgroundColor: "#171717",
   },
   storeSearchInput: {
     flex: 1,
     minWidth: 0,
     paddingVertical: 0,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 13,
   },
   storeFilterButton: {
@@ -2496,18 +2446,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 24,
-    backgroundColor: "#e7e7e7",
+    backgroundColor: "#222222",
   },
   storeCategoryChipActive: {
     backgroundColor: BRAND_COLOR,
   },
   storeCategoryText: {
-    color: "#292929",
+    color: "#e4e4e7",
     fontSize: 13,
     fontWeight: "500",
   },
   storeCategoryTextActive: {
-    color: "#ffffff",
+    color: "#000000",
   },
   storeFilterPanel: {
     paddingHorizontal: 2,
@@ -2516,7 +2466,7 @@ const styles = StyleSheet.create({
   },
   storeFilterTitle: {
     marginBottom: 8,
-    color: "#52525b",
+    color: "#d4d4d8",
     fontSize: 12,
     fontWeight: "600",
   },
@@ -2529,21 +2479,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: "#e4e4e7",
+    borderColor: "#333333",
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#171717",
   },
   storeFilterChipActive: {
     borderColor: BRAND_COLOR,
     backgroundColor: BRAND_COLOR,
   },
   storeFilterChipText: {
-    color: "#52525b",
+    color: "#a1a1aa",
     fontSize: 12,
     fontWeight: "500",
   },
   storeFilterChipTextActive: {
-    color: "#ffffff",
+    color: "#000000",
   },
   storeProductGrid: {
     flexDirection: "row",
@@ -2555,13 +2505,13 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   storeProductImage: {
     width: "100%",
     height: "80%",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   storeFavoriteButton: {
     position: "absolute",
@@ -2573,7 +2523,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 100,
-    backgroundColor: "#ffffffd7",
+    backgroundColor: "rgba(0, 0, 0, 0.78)",
   },
   storeProductOverlay: {
     position: "absolute",
@@ -2584,7 +2534,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     paddingHorizontal: 9,
     paddingVertical: 2,
-    backgroundColor: "rgba(255, 255, 255, 0.82)",
+    backgroundColor: "rgba(0, 0, 0, 0.82)",
   },
   storeProductBadge: {
     alignSelf: "flex-start",
@@ -2593,26 +2543,26 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     marginBottom: 6,
     borderRadius: 10,
-    backgroundColor: "#ffffff",
-    color: "#292929",
+    backgroundColor: "#171717",
+    color: "#ffffff",
     fontSize: 9,
     fontWeight: "600",
   },
   storeProductTitle: {
-    color: "#71717a",
+    color: "#d4d4d8",
     fontSize: 11,
     fontWeight: "500",
   },
   storeProductPrice: {
     marginTop: 2,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 13,
     fontWeight: "700",
   },
   storeEmptyText: {
     paddingVertical: 38,
     textAlign: "center",
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 14,
   },
   productDetailScreen: {
@@ -2658,7 +2608,7 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    backgroundColor: "#fffaf9",
+    backgroundColor: "#111111",
   },
   productDetailHandle: {
     alignSelf: "center",
@@ -2666,7 +2616,7 @@ const styles = StyleSheet.create({
     height: 4,
     marginBottom: 10,
     borderRadius: 2,
-    backgroundColor: "#ded3d4",
+    backgroundColor: "#3f3f46",
   },
   productDetailCopy: {
     flexShrink: 1,
@@ -2677,7 +2627,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   productDetailCategory: {
-    color: "#8a6f70",
+    color: "#d4d4d8",
     fontSize: 12,
     fontWeight: "600",
     textTransform: "uppercase",
@@ -2689,17 +2639,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#222222",
   },
   productDetailTitle: {
     marginTop: 10,
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 25,
     fontWeight: "700",
   },
   productDetailDescription: {
     marginTop: 8,
-    color: "#57534e",
+    color: "#d4d4d8",
     fontSize: 13,
     lineHeight: 20,
   },
@@ -2710,14 +2660,14 @@ const styles = StyleSheet.create({
     paddingTop: 15,
     marginTop: 18,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#eadfe0",
+    borderTopColor: "#333333",
   },
   productDetailPriceLabel: {
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 13,
   },
   productDetailPrice: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 20,
     fontWeight: "700",
   },
@@ -2729,10 +2679,10 @@ const styles = StyleSheet.create({
     gap: 9,
     marginTop: 14,
     borderRadius: 27,
-    backgroundColor: "#000000",
+    backgroundColor: "#ffffff",
   },
   productDetailAddButtonText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 15,
     fontWeight: "600",
   },
@@ -2744,27 +2694,27 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#e4e4e7",
+    borderColor: "#333333",
     borderRadius: 14,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   storeImage: {
     width: 72,
     height: 72,
     borderRadius: 10,
-    backgroundColor: "#f4f4f5",
+    backgroundColor: "#222222",
   },
   storeCopy: {
     flex: 1,
   },
   storeTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 15,
     fontWeight: "700",
   },
   profileScreen: {
     flex: 1,
-    backgroundColor: "#f5f3ef",
+    backgroundColor: "#000000",
   },
   analyticsScreen: {
     flexGrow: 1,
@@ -2772,7 +2722,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 20,
     gap: 12,
-    backgroundColor: "#f5f3ef",
+    backgroundColor: "#000000",
   },
   analyticsMetricsRow: {
     flexDirection: "row",
@@ -2784,7 +2734,7 @@ const styles = StyleSheet.create({
     minHeight: 112,
     padding: 12,
     borderRadius: 14,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   analyticsMetricHeading: {
     flexDirection: "row",
@@ -2799,13 +2749,13 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   analyticsEngagementIcon: {
-    backgroundColor: "#e5f4f1",
+    backgroundColor: "#102a20",
   },
   analyticsFollowersIcon: {
-    backgroundColor: "#fff4d6",
+    backgroundColor: "#2a2410",
   },
   analyticsMetricLabel: {
-    color: "#57534e",
+    color: "#d4d4d8",
     fontSize: 12,
     fontWeight: "500",
   },
@@ -2816,7 +2766,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   analyticsMetricValue: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 21,
     fontWeight: "500",
   },
@@ -2827,17 +2777,17 @@ const styles = StyleSheet.create({
   },
   analyticsMetricCaption: {
     marginTop: 3,
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   analyticsChartCard: {
     paddingHorizontal: 16,
     paddingVertical: 16,
     borderRadius: 16,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   analyticsChartTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "500",
   },
@@ -2848,7 +2798,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   analyticsChartValue: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 23,
     fontWeight: "500",
   },
@@ -2864,7 +2814,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   analyticsAxisLabel: {
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 9,
   },
   analyticsPlot: {
@@ -2874,7 +2824,7 @@ const styles = StyleSheet.create({
   analyticsGridLine: {
     position: "absolute",
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "#e7e5e4",
+    backgroundColor: "#333333",
   },
   analyticsAreaSegment: {
     position: "absolute",
@@ -2897,7 +2847,7 @@ const styles = StyleSheet.create({
     width: 36,
   },
   analyticsMonthLabel: {
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 10,
   },
   analyticsEngagementHeader: {
@@ -2928,7 +2878,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#218c58",
   },
   analyticsBarLabel: {
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 9,
   },
   profileHero: {
@@ -2937,7 +2887,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingTop: 16,
     paddingBottom: 24,
-    backgroundColor: "#f0ede7",
+    backgroundColor: "#111111",
   },
   profileAvatar: {
     width: 82,
@@ -2946,21 +2896,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
-    backgroundColor: "#d8d1c6",
+    backgroundColor: "#262626",
   },
   profileAvatarInitials: {
-    color: "#4b443d",
+    color: "#ffffff",
     fontSize: 24,
     fontWeight: "600",
   },
   profileName: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 18,
     fontWeight: "700",
   },
   profileEmail: {
     marginTop: 4,
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   profileStats: {
@@ -2975,13 +2925,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   profileStatValue: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 16,
     fontWeight: "700",
   },
   profileStatLabel: {
     marginTop: 2,
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 11,
   },
   profileGroups: {
@@ -2993,12 +2943,12 @@ const styles = StyleSheet.create({
   profileGroup: {
     paddingHorizontal: 13,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   profileGroupTitle: {
     paddingTop: 15,
     paddingBottom: 5,
-    color: "#292524",
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -3008,7 +2958,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e7e5e4",
+    borderBottomColor: "#333333",
   },
   profileRowIcon: {
     width: 32,
@@ -3016,11 +2966,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 16,
-    backgroundColor: "#f5f3ef",
+    backgroundColor: "#222222",
   },
   profileRowLabel: {
     flex: 1,
-    color: "#292524",
+    color: "#f5f5f5",
     fontSize: 13,
     fontWeight: "500",
   },
@@ -3029,7 +2979,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 38,
     paddingBottom: 20,
-    backgroundColor: "#f7f5f1",
+    backgroundColor: "#000000",
   },
   profileSettingsAvatarWrap: {
     alignSelf: "center",
@@ -3041,7 +2991,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 41,
-    backgroundColor: "#d8d1c6",
+    backgroundColor: "#262626",
   },
   profileCameraBadge: {
     position: "absolute",
@@ -3067,7 +3017,7 @@ const styles = StyleSheet.create({
   },
   profileFieldLabel: {
     marginBottom: 7,
-    color: "#78716c",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   profileFieldInput: {
@@ -3078,14 +3028,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 4,
     borderWidth: 1,
-    borderColor: "#e7e5e4",
+    borderColor: "#333333",
     borderRadius: 23,
-    backgroundColor: "#ffffff",
-    color: "#292524",
+    backgroundColor: "#111111",
+    color: "#f5f5f5",
     fontSize: 14,
   },
   profileFieldValue: {
-    color: "#292524",
+    color: "#f5f5f5",
     fontSize: 14,
   },
   genderOptions: {
@@ -3093,9 +3043,9 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     paddingHorizontal: 13,
     borderWidth: 1,
-    borderColor: "#e7e5e4",
+    borderColor: "#333333",
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
   },
   genderOption: {
     minHeight: 46,
@@ -3103,7 +3053,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e7e5e4",
+    borderBottomColor: "#333333",
   },
   profileUpdateButton: {
     minHeight: 46,
@@ -3114,7 +3064,7 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_COLOR,
   },
   profileUpdateButtonText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -3496,7 +3446,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#111111",
     zIndex: 1,
     elevation: 12,
   },
@@ -3509,7 +3459,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#dedede",
+    backgroundColor: "#3f3f46",
   },
   createSheetHeader: {
     flexDirection: "row",
@@ -3527,13 +3477,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   createSheetTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 18,
     fontWeight: "700",
   },
   createSheetSubtitle: {
     marginTop: 3,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 12,
   },
   createSheetScroll: {
@@ -3553,7 +3503,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: "#f7f5f2",
+    backgroundColor: "#171717",
   },
   createActionIcon: {
     width: 42,
@@ -3561,19 +3511,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 21,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#262626",
   },
   createActionCopy: {
     flex: 1,
   },
   createActionTitle: {
-    color: "#18181b",
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "600",
   },
   createActionDescription: {
     marginTop: 3,
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 11,
     lineHeight: 15,
   },
@@ -3582,12 +3532,12 @@ const styles = StyleSheet.create({
   },
   createFieldLabel: {
     marginBottom: 7,
-    color: "#3f3f46",
+    color: "#d4d4d8",
     fontSize: 13,
     fontWeight: "600",
   },
   createOptionalLabel: {
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 12,
     fontWeight: "400",
   },
@@ -3595,10 +3545,10 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: "#e4e4e7",
+    borderColor: "#333333",
     borderRadius: 13,
-    backgroundColor: "#ffffff",
-    color: "#18181b",
+    backgroundColor: "#111111",
+    color: "#f5f5f5",
     fontSize: 14,
   },
   createMultilineInput: {
@@ -3615,24 +3565,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderWidth: 1,
-    borderColor: "#e4e4e7",
+    borderColor: "#333333",
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#171717",
   },
   createChipSelected: {
     borderColor: BRAND_COLOR,
     backgroundColor: BRAND_COLOR,
   },
   createChipText: {
-    color: "#52525b",
+    color: "#a1a1aa",
     fontSize: 12,
     fontWeight: "500",
   },
   createChipTextSelected: {
-    color: "#ffffff",
+    color: "#000000",
   },
   createRulesText: {
-    color: "#57534e",
+    color: "#d4d4d8",
     fontSize: 12,
     lineHeight: 21,
   },
@@ -3643,7 +3593,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   createRulesAgreementText: {
-    color: "#3f3f46",
+    color: "#d4d4d8",
     fontSize: 12,
   },
   createSubmitButton: {
@@ -3655,7 +3605,7 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_COLOR,
   },
   createSubmitButtonText: {
-    color: "#ffffff",
+    color: "#000000",
     fontSize: 15,
     fontWeight: "700",
   },
@@ -3671,7 +3621,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: -14,
     borderRadius: 18,
-    backgroundColor: "#000000",
+    backgroundColor: "#ffffff",
     elevation: 4,
   },
   bottomBar: {
@@ -3684,8 +3634,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#e4e4e7",
-    backgroundColor: "#ffffff",
+    borderTopColor: "#262626",
+    backgroundColor: "#000000",
     zIndex: 10,
   },
   tabButton: {
@@ -3696,7 +3646,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   tabLabel: {
-    color: "#71717a",
+    color: "#a1a1aa",
     fontSize: 11,
   },
   activeTabLabel: {
