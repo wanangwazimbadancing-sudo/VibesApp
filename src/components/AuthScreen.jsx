@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {ActivityIndicator,Pressable,ScrollView,StatusBar,Text,TextInput,View,} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { signIn, signUp } from "../lib/auth";
+import { signIn, signUp, signInWithGoogle } from "../lib/auth";
 
 
 export default function AuthScreen({
@@ -55,6 +55,23 @@ const submitAuth = async () => {
     setLoading(false);
   }
 };
+
+
+
+const handleGoogleSignIn = async () => {
+  setLoading(true);
+  setStatusMessage("");
+  try {
+    await signInWithGoogle();
+  } catch (err) {
+    if (err?.code !== "SIGN_IN_CANCELLED") {
+      setStatusMessage(err.message || "Google sign-in failed.");
+    }
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   const renderPasswordField = (label,value,onChangeText,isVisible,onToggleVisibility,) => (
     <View style={styles.authField}>
@@ -195,7 +212,8 @@ const submitAuth = async () => {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => setStatusMessage("Google sign-in is not connected yet.")}
+          onPress={handleGoogleSignIn}
+          disabled={loading}
           style={styles.authSocialButton}
         >
           <Ionicons name="logo-google" size={24} color="#ffffff" />

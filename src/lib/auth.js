@@ -1,4 +1,7 @@
 import { supabase } from './supabase';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+
+
 
 export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({ email, password });
@@ -16,3 +19,24 @@ export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
+
+
+
+GoogleSignin.configure({
+  webClientId: '1077769601215-s0sch40hg3hoh8mampuds6eqmklcfmdr.apps.googleusercontent.com',
+});
+
+
+export async function signInWithGoogle() {
+  await GoogleSignin.hasPlayServices();
+  const result = await GoogleSignin.signIn();
+  const idToken = result.data?.idToken;
+  if (!idToken) throw new Error('No ID token');
+
+  const { error } = await supabase.auth.signInWithIdToken({
+    provider: 'google',
+    token: idToken,
+  });
+  if (error) throw error;
+}
+
