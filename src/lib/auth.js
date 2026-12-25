@@ -40,3 +40,9 @@ export async function signInWithGoogle() {
   if (error) throw error;
 }
 
+export async function sendResetEmail(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+   redirectTo: 'https://vibes-official-community.onrender.com/passwordupdate?from=app',
+  });
+  if (error) throw error;
+}

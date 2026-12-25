@@ -1,20 +1,11 @@
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import {Pressable,ScrollView,StatusBar,Text,TextInput,View} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { sendResetEmail } from "../lib/auth";
 
-export default function PasswordResetScreen({
-  initialEmail,
-  onBackToLogin,
-  styles,
-}) {
+export default function PasswordResetScreen({initialEmail,onBackToLogin,styles,}) {
+  const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState(initialEmail);
   const [verificationCode, setVerificationCode] = useState("");
@@ -24,53 +15,28 @@ export default function PasswordResetScreen({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
-  const continueReset = () => {
-    if (step === 1) {
-      if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-        setStatusMessage("Enter a valid email address.");
-        return;
-      }
+const continueReset = async () => {
+  if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+    setStatusMessage("Enter a valid email address.");
+    return;
+  }
 
-      setStep(2);
-      setStatusMessage(
-        "Preview only: email delivery is not connected, so no code was sent.",
-      );
-      return;
-    }
+  setLoading(true);
+  setStatusMessage("");
 
-    if (step === 2) {
-      if (!/^\d{6}$/.test(verificationCode)) {
-        setStatusMessage("Enter the 6-digit verification code.");
-        return;
-      }
+  try {
+    await sendResetEmail(email.trim());
+    setStatusMessage(
+      "Check your email for a reset link. After changing your password, come back and log in.",
+    );
+  } catch (err) {
+    setStatusMessage(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
 
-      setStep(3);
-      setStatusMessage(
-        "Preview only: code verification is not connected.",
-      );
-      return;
-    }
-
-    if (!newPassword) {
-      setStatusMessage("Enter a new password.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setStatusMessage("Your passwords do not match.");
-      return;
-    }
-
-    setStatusMessage("Password reset is not connected yet.");
-  };
-
-  const renderPasswordField = (
-    label,
-    value,
-    onChangeText,
-    isVisible,
-    onToggleVisibility,
-  ) => (
+  const renderPasswordField = (label,value,onChangeText,isVisible,onToggleVisibility) => (
     <View style={styles.authField}>
       <Text style={styles.authFieldLabel}>{label}</Text>
       <View style={styles.authInputWrap}>
@@ -117,9 +83,7 @@ export default function PasswordResetScreen({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={
-            step === 1 ? "Back to log in" : "Go to previous reset step"
-          }
+          accessibilityLabel={loading ? "Sending..." : "Send reset link"}
           onPress={() => {
             if (step === 1) onBackToLogin();
             else {
@@ -131,7 +95,6 @@ export default function PasswordResetScreen({
         >
           <Ionicons name="arrow-back" size={20} color="#d4d4d8" />
         </Pressable>
-        <Text style={styles.authStepIndicator}>STEP {step} OF 3</Text>
         <Text style={styles.authTitle}>
           {step === 1
             ? "Forgot Password?"
@@ -227,6 +190,7 @@ export default function PasswordResetScreen({
         <Pressable
           accessibilityRole="button"
           onPress={continueReset}
+          disabled={loading}
           style={styles.authPrimaryButton}
         >
           <Text style={styles.authPrimaryButtonText}>
