@@ -4,7 +4,13 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 
 export async function signUp(email, password) {
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: 'https://vibes-official-community.onrender.com/confirmed',
+    },
+  });
   if (error) throw error;
   return data;
 }
