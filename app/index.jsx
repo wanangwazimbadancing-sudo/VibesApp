@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
 import {SafeAreaView,useSafeAreaInsets,} from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
+import { supabase } from "../src/lib/supabase";
 import {BRAND_COLOR,initialSearchHistory,liveTrades,storeCategories,storePriceRanges,storeProducts,stores,tabs,} from "../src/data";
 import AnalyticsScreen from "../src/components/AnalyticsScreen";
 import AuthScreen from "../src/components/AuthScreen";
@@ -42,6 +42,9 @@ export default function Home() {
     useState(null);
   const [firstName, setFirstName] = useState("Vibes");
   const [lastName, setLastName] = useState("User");
+  const [profile, setProfile] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
   const [profileEmail, setProfileEmail] = useState("user@vibes.app");
   const [gender, setGender] = useState("Male");
   const [showGenderOptions, setShowGenderOptions] = useState(false);
@@ -124,15 +127,28 @@ export default function Home() {
     setActiveVideo(null);
   }, [activeTab]);
 
-  useEffect(() => {
-    if (session) {
-      setShowOnboarding(false);
-      setShowAuth(false);
-      setProfileEmail(session.user.email);
-    } else {
-      setProfileEmail("user@vibes.app");
-    }
-  }, [session]);
+useEffect(() => {
+  if (!session) {
+    setProfile(null);
+    setProfileEmail("user@vibes.app");
+    return;
+  }
+  setShowOnboarding(false);
+  setShowAuth(false);
+  setProfileEmail(session.user.email);
+
+  supabase.from("users").select("*").eq("id", session.user.id).single()
+    .then(({ data, error }) => {
+      if (error) { console.error(error); return; }
+      setProfile(data);
+      const [first = "", ...rest] = (data.display_name || "").split(" ");
+      setFirstName(first);
+      setLastName(rest.join(" "));
+      if (data.gender) {
+        setGender(data.gender[0].toUpperCase() + data.gender.slice(1));
+      }
+    });
+}, [session]);
 
   useEffect(() => {
     if (!showProfileAnalytics) return undefined;
@@ -413,6 +429,31 @@ export default function Home() {
     />
   );
 
+  const saveProfile = async () => {
+  if (!session) {
+    setSaveMessage("Log in to save your profile.");
+    return;
+  }
+  setSaving(true);
+  setSaveMessage("");
+  const { data, error } = await supabase
+    .from("users")
+    .update({
+      display_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+      gender: gender.toLowerCase(),
+    })
+    .eq("id", session.user.id)
+    .select()
+    .single();
+  setSaving(false);
+  if (error) {
+    setSaveMessage(error.message);
+    return;
+  }
+  setProfile(data);
+  setShowProfileSettings(false);
+};
+
   const renderContent = () => {
     if (activeTab === "Profile" && showProfileAnalytics) {
       return <AnalyticsScreen viewportWidth={viewportWidth} styles={styles} />;
@@ -504,6 +545,7 @@ export default function Home() {
             <TextInput
               accessibilityLabel="Email address"
               value={profileEmail}
+              editable={false}
               onChangeText={setProfileEmail}
               style={styles.profileFieldInput}
               placeholder="Email Address"
@@ -513,13 +555,18 @@ export default function Home() {
             />
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setShowProfileSettings(false)}
-            style={styles.profileUpdateButton}
-          >
-            <Text style={styles.profileUpdateButtonText}>Update</Text>
-          </Pressable>
+{saveMessage ? (
+  <Text style={styles.authStatusMessage}>{saveMessage}</Text>
+) : null}
+<Pressable
+  accessibilityRole="button"
+  onPress={saveProfile}
+  disabled={saving}
+  style={styles.profileUpdateButton}>
+     <Text style={styles.profileUpdateButtonText}>
+    {saving ? "Saving..." : "Update"}
+  </Text>
+</Pressable>
         </View>
       );
     }
@@ -865,17 +912,18 @@ export default function Home() {
             {firstName} {lastName}
           </Text>
           <Text style={styles.profileEmail}>{profileEmail}</Text>
+
           <View style={styles.profileStats}>
             <View style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>0</Text>
+              <Text style={styles.profileStatValue}>{profile?.followers_count ?? 0}</Text>
               <Text style={styles.profileStatLabel}>Followers</Text>
             </View>
             <View style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>$0.00</Text>
+              <Text style={styles.profileStatValue}>${Number(profile?.balance ?? 0).toFixed(2)}</Text>
               <Text style={styles.profileStatLabel}>Balance</Text>
             </View>
             <View style={styles.profileStat}>
-              <Text style={styles.profileStatValue}>0</Text>
+              <Text style={styles.profileStatValue}>{profile?.subscribers_count ?? 0}</Text>
               <Text style={styles.profileStatLabel}>Subscribers</Text>
             </View>
           </View>
