@@ -1,21 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import {Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
+import {Alert,Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
 import {SafeAreaView,useSafeAreaInsets,} from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
 import {BRAND_COLOR,initialSearchHistory,liveTrades,storeCategories,storePriceRanges,storeProducts,stores,tabs,} from "../src/data";
 import AnalyticsScreen from "../src/components/AnalyticsScreen";
+import AccountPreferencesScreen from "../src/components/AccountPreferencesScreen";
 import AuthScreen from "../src/components/AuthScreen";
 import { useAuth } from "../src/lib/AuthContext";
-import { signOut } from "../src/lib/auth";
-import {BottomNavigationTab,ProfileRow,SectionTitle,} from "../src/components/CommonComponents";
+import { deleteAccount, signOut } from "../src/lib/auth";
+import {BottomNavigationTab,SectionTitle,} from "../src/components/CommonComponents";
 import CreateActionSheet from "../src/components/CreateActionSheet";
+import CreatorCardActions from "../src/components/CreatorCardActions";
 import LiveCard from "../src/components/LiveCard";
 import LiveTradeScreen from "../src/components/LiveTradeScreen";
 import MessagesScreen from "../src/components/MessagesScreen";
 import PasswordResetScreen from "../src/components/PasswordResetScreen";
 import StoreProductDetailScreen from "../src/components/StoreProductDetailScreen";
 import SubscriptionPlansModal from "../src/components/SubscriptionPlansModal";
+import OnboardingScreen from "../src/components/OnboardingScreen";
+import * as ImagePicker from "expo-image-picker";
+
+
+
+
+
+
 
 const adPreferenceOptions = [
   { id: "none", label: "Don't allow adverts on my posts" },
@@ -23,8 +33,14 @@ const adPreferenceOptions = [
   { id: "all", label: "Allow all" },
 ];
 
+const profileContentTabs = [
+  { id: "videos", label: "Videos", icon: "videocam-outline" },
+  { id: "store", label: "Store", icon: "storefront-outline" },
+  { id: "likes", label: "Liked", icon: "heart-outline" },
+];
+
 export default function Home() {
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { session, loading } = useAuth();
   const [activeTab, setActiveTab] = useState("Home");
@@ -33,10 +49,16 @@ export default function Home() {
   const [showAuth, setShowAuth] = useState(false);
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showAccountPreferences, setShowAccountPreferences] = useState(false);
+  const [profileContentTab, setProfileContentTab] = useState("videos");
+  const [showProfilePhoto, setShowProfilePhoto] = useState(false);
+  const [confirmationType, setConfirmationType] = useState(null);
   const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
   const [isAdPreferencesVisible, setIsAdPreferencesVisible] = useState(false);
   const [adPreference, setAdPreference] = useState("niche");
   const adPreferencesTranslateY = useRef(new Animated.Value(0)).current;
+  const profilePhotoTranslateY = useRef(new Animated.Value(viewportHeight)).current;
   const [showMessages, setShowMessages] = useState(false);
   const [selectedMessageConversationId, setSelectedMessageConversationId] =
     useState(null);
@@ -53,8 +75,12 @@ export default function Home() {
   const [storeSearch, setStoreSearch] = useState("");
   const [storeCategory, setStoreCategory] = useState("all");
   const [favoriteProducts, setFavoriteProducts] = useState(() => new Set());
+  const [favoriteTrades, setFavoriteTrades] = useState(() => new Set());
+  const [followedLiveTrades, setFollowedLiveTrades] = useState(() => new Set());
+  const [subscribedLiveTrades, setSubscribedLiveTrades] = useState(() => new Set());
+  const [followedProducts, setFollowedProducts] = useState(() => new Set());
+  const [subscribedProducts, setSubscribedProducts] = useState(() => new Set());
   const [showSplash, setShowSplash] = useState(true);
-  const [recommendationType, setRecommendationType] = useState("Lives");
   const [subscriptionAmount, setSubscriptionAmount] = useState(null);
   const [isSubscriptionDialogVisible, setIsSubscriptionDialogVisible] =
     useState(false);
@@ -76,6 +102,63 @@ export default function Home() {
     () => setIsSubscriptionDialogVisible(false),
     [],
   );
+  const handleAccountPreferencesAction = (action) => {
+    switch (action) {
+      case "subscription":
+        openSubscriptionDialog();
+        break;
+      case "analytics":
+        setShowProfileAnalytics(true);
+        break;
+      case "messages":
+        setSelectedMessageConversationId(null);
+        setShowMessages(true);
+        break;
+      case "logout":
+        setShowAccountPreferences(false);
+        setConfirmationType("logout");
+        break;
+      case "login":
+        setShowAccountPreferences(false);
+        setAuthMode("login");
+        setShowAuth(true);
+        break;
+      case "delete":
+        setShowAccountPreferences(false);
+        setConfirmationType("delete");
+        break;
+      case "ad-preferences":
+        adPreferencesTranslateY.setValue(0);
+        setIsAdPreferencesVisible(true);
+        break;
+      default:
+        break;
+    }
+  };
+  const closeProfilePhoto = useCallback(() => {
+    Animated.timing(profilePhotoTranslateY, {
+      toValue: viewportHeight,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      setShowProfilePhoto(false);
+      profilePhotoTranslateY.setValue(viewportHeight);
+    });
+  }, [profilePhotoTranslateY, viewportHeight]);
+  useEffect(() => {
+    if (!showProfilePhoto) return undefined;
+
+    profilePhotoTranslateY.setValue(viewportHeight);
+    const animation = Animated.spring(profilePhotoTranslateY, {
+      toValue: 0,
+      damping: 24,
+      stiffness: 180,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [profilePhotoTranslateY, showProfilePhoto, viewportHeight]);
   const adPreferencesPanResponder = useMemo(
     () =>
       PanResponder.create({
@@ -107,6 +190,44 @@ export default function Home() {
         },
       }),
     [adPreferencesTranslateY],
+  );
+  const profilePhotoPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
+          gestureState.dy > 6 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onMoveShouldSetPanResponder: (_event, gestureState) =>
+          gestureState.dy > 6 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderMove: (_event, gestureState) => {
+          profilePhotoTranslateY.setValue(Math.max(0, gestureState.dy));
+        },
+        onPanResponderRelease: (_event, gestureState) => {
+          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
+            closeProfilePhoto();
+            return;
+          }
+
+          Animated.spring(profilePhotoTranslateY, {
+            toValue: 0,
+            damping: 24,
+            stiffness: 180,
+            useNativeDriver: true,
+          }).start();
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderTerminate: () => {
+          Animated.spring(profilePhotoTranslateY, {
+            toValue: 0,
+            damping: 24,
+            stiffness: 180,
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [closeProfilePhoto, profilePhotoTranslateY],
   );
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 100,
@@ -165,6 +286,20 @@ useEffect(() => {
   }, [showProfileAnalytics]);
 
   useEffect(() => {
+    if (!showAccountPreferences || showProfileAnalytics) return undefined;
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setShowAccountPreferences(false);
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [showAccountPreferences, showProfileAnalytics]);
+
+  useEffect(() => {
     if (!showMessages) return undefined;
 
     const subscription = BackHandler.addEventListener(
@@ -172,6 +307,9 @@ useEffect(() => {
       () => {
         if (selectedMessageConversationId) {
           setSelectedMessageConversationId(null);
+        } else if (activeTab === "Chat") {
+          setShowMessages(false);
+          setActiveTab("Home");
         } else {
           setShowMessages(false);
         }
@@ -180,7 +318,7 @@ useEffect(() => {
     );
 
     return () => subscription.remove();
-  }, [selectedMessageConversationId, showMessages]);
+  }, [activeTab, selectedMessageConversationId, showMessages]);
 
   useEffect(() => {
     const animation = Animated.sequence([
@@ -218,7 +356,16 @@ useEffect(() => {
     return () => animation.stop();
   }, [splashOpacity, splashScale]);
 
-  const recommendations = recommendationType === "Lives" ? liveTrades : stores;
+  const recommendations = liveTrades;
+  const recommendationCardWidth = 150;
+  const recommendationCardHeight = 150;
+  const recommendationCardPitch = recommendationCardWidth + 12;
+  const recommendationMaxOffset = Math.max(
+    0,
+    recommendations.length * recommendationCardPitch - 12 + 32 - viewportWidth,
+  );
+  const recommendationPageCount =
+    Math.ceil(recommendationMaxOffset / recommendationCardPitch) + 1;
   const filteredSearchProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
     return storeProducts.filter((product) =>
@@ -246,15 +393,10 @@ useEffect(() => {
       product.title.toLowerCase().includes(storeSearch.trim().toLowerCase()),
   );
 
-  const selectRecommendationType = (type) => {
-    setRecommendationType(type);
-    setActiveIndex(0);
-  };
-
   const selectRecommendation = (index) => {
     setActiveIndex(index);
     carouselRef.current?.scrollTo({
-      x: index * viewportWidth,
+      x: index * recommendationCardPitch,
       animated: true,
     });
   };
@@ -262,117 +404,67 @@ useEffect(() => {
   const renderHomeHeader = () => (
     <>
       <View style={styles.section}>
-        <SectionTitle
-          styles={styles}
-          action={
-            <View style={styles.segmentedControl}>
-              {["Lives", "Stores"].map((type) => (
-                <Pressable
-                  key={type}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: recommendationType === type }}
-                  onPress={() => selectRecommendationType(type)}
-                  style={[
-                    styles.segment,
-                    recommendationType === type && styles.activeSegment,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      recommendationType === type && styles.activeSegmentText,
-                    ]}
-                  >
-                    {type}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          }
-        >
+        <SectionTitle styles={styles}>
           Recommended for you
         </SectionTitle>
 
         <ScrollView
-          key={recommendationType}
           ref={carouselRef}
           horizontal
-          pagingEnabled
           nestedScrollEnabled
+          snapToInterval={recommendationCardPitch}
+          decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.recommendationCarousel}
           onMomentumScrollEnd={({ nativeEvent }) => {
-            const index = Math.round(
-              nativeEvent.contentOffset.x / viewportWidth,
-            );
-            setActiveIndex(Math.min(index, recommendations.length - 1));
+            const isAtEnd =
+              nativeEvent.contentOffset.x >= recommendationMaxOffset - 1;
+            const index = isAtEnd
+              ? recommendationPageCount - 1
+              : Math.round(
+                  nativeEvent.contentOffset.x / recommendationCardPitch,
+                );
+            setActiveIndex(index);
           }}
         >
           {recommendations.map((item) => (
-            <View
+            <Pressable
               key={item.id}
-              style={[styles.carouselPage, { width: viewportWidth }]}
+              accessibilityRole="button"
+              accessibilityLabel={`Watch ${item.host}'s live video and comments`}
+              onPress={() => {
+                setActiveVideo(null);
+                setSelectedTrade(item);
+              }}
+              style={[
+                styles.featuredImage,
+                {
+                  width: recommendationCardWidth,
+                  height: recommendationCardHeight,
+                },
+              ]}
             >
-              <View style={styles.featuredFrame}>
-                <View style={[styles.featuredBack, styles.featuredBackOne]} />
-                <View style={[styles.featuredBack, styles.featuredBackTwo]} />
-                <Pressable
-                  accessibilityRole={
-                    recommendationType === "Lives" ? "button" : undefined
-                  }
-                  accessibilityLabel={
-                    recommendationType === "Lives"
-                      ? `Watch ${item.host}'s live video and comments`
-                      : undefined
-                  }
-                  onPress={
-                    recommendationType === "Lives"
-                      ? () => {
-                          setActiveVideo(null);
-                          setSelectedTrade(item);
-                        }
-                      : undefined
-                  }
-                  style={styles.featuredImage}
-                >
-                  {recommendationType === "Lives" ? (
-                    <Image
-                      source={item.thumbnail}
-                      style={StyleSheet.absoluteFill}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <Image
-                      source={item.image}
-                      style={StyleSheet.absoluteFill}
-                      resizeMode="cover"
-                    />
-                  )}
-                  <View style={styles.featuredShade} />
-                  {recommendationType === "Lives" ? (
-                    <>
-                      <Text style={styles.liveBadge}>LIVE</Text>
-                      <View style={styles.featuredViewerBadge}>
-                        <Ionicons
-                          name="eye-outline"
-                          size={14}
-                          color="#ffffff"
-                        />
-                        <Text style={styles.viewerText}>
-                          {item.viewers} watching
-                        </Text>
-                      </View>
-                    </>
-                  ) : null}
-                </Pressable>
+              <Image
+                source={item.thumbnail}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+              <View style={styles.featuredShade} />
+              <Text style={styles.recommendationLiveBadge}>LIVE</Text>
+              <View style={styles.featuredViewerBadge}>
+                <Ionicons name="eye-outline" size={14} color="#ffffff" />
+                <Text style={styles.viewerText}>
+                  {item.viewers} watching
+                </Text>
               </View>
-            </View>
+            </Pressable>
           ))}
         </ScrollView>
 
         <View style={styles.pagination}>
-          {recommendations.map((item, index) => (
+          {Array.from({ length: recommendationPageCount }, (_, index) => (
             <Pressable
-              key={item.id}
+              key={index}
               accessibilityRole="button"
               accessibilityLabel={`Show recommendation ${index + 1}`}
               onPress={() => selectRecommendation(index)}
@@ -391,17 +483,201 @@ useEffect(() => {
     </>
   );
 
+  const renderTrendingVideos = () => (
+    <View style={styles.homeTrendingSection}>
+      <View style={styles.sectionHeading}>
+        <Text style={styles.sectionTitle}>Videos trending</Text>
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.homeTrendingRow}
+      >
+        {[...liveTrades]
+          .sort((first, second) => second.viewers - first.viewers)
+          .slice(0, 4)
+          .map((trade) => (
+            <LiveCard
+              key={`trending-${trade.id}`}
+              trade={trade}
+              cardWidth={(viewportWidth - 44) / 2}
+              styles={styles}
+              isFavorite={favoriteTrades.has(trade.id)}
+              showCreatorActions
+              isFollowing={followedLiveTrades.has(trade.id)}
+              isSubscribed={subscribedLiveTrades.has(trade.id)}
+              isActive={
+                activeVideo?.type === "feed" && activeVideo.id === trade.id
+              }
+              onToggleFollow={() =>
+                setFollowedLiveTrades((current) => {
+                  const next = new Set(current);
+                  if (next.has(trade.id)) next.delete(trade.id);
+                  else next.add(trade.id);
+                  return next;
+                })
+              }
+              onSubscribe={() =>
+                setSubscribedLiveTrades((current) => new Set(current).add(trade.id))
+              }
+              onToggleFavorite={() =>
+                setFavoriteTrades((current) => {
+                  const next = new Set(current);
+                  if (next.has(trade.id)) next.delete(trade.id);
+                  else next.add(trade.id);
+                  return next;
+                })
+              }
+              onPress={() => {
+                setActiveVideo(null);
+                setSelectedTrade(trade);
+              }}
+            />
+          ))}
+      </ScrollView>
+    </View>
+  );
+
+  const renderHomeProducts = () => (
+    <View style={styles.homeProductSection}>
+      <View style={styles.sectionHeading}>
+        <Text style={styles.sectionTitle}>Featured products</Text>
+      </View>
+      <View style={styles.homeProductGrid}>
+        {storeProducts.map((product) => (
+          <View
+            key={product.id}
+            style={[
+              styles.homeProductCard,
+              { width: (viewportWidth - 44) / 2 },
+            ]}
+          >
+            <View style={styles.homeProductImageFrame}>
+              <Image
+                source={product.image}
+                style={styles.homeProductImage}
+                resizeMode="cover"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`View ${product.title}`}
+                onPress={() => setSelectedProduct(product)}
+                style={StyleSheet.absoluteFill}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${
+                  favoriteProducts.has(product.id) ? "Remove from" : "Add to"
+                } favorites: ${product.title}`}
+                accessibilityState={{
+                  selected: favoriteProducts.has(product.id),
+                }}
+                onPress={() =>
+                  setFavoriteProducts((current) => {
+                    const next = new Set(current);
+                    if (next.has(product.id)) next.delete(product.id);
+                    else next.add(product.id);
+                    return next;
+                  })
+                }
+                style={styles.homeProductFavoriteButton}
+              >
+                <Ionicons
+                  name={
+                    favoriteProducts.has(product.id)
+                      ? "heart"
+                      : "heart-outline"
+                  }
+                  size={19}
+                  color={favoriteProducts.has(product.id) ? "#e11d48" : "#f5f5f5"}
+                />
+              </Pressable>
+            </View>
+            <View style={styles.homeProductInfoRow}>
+              <View style={styles.homeProductInfo}>
+                <Text style={styles.homeProductTitle} numberOfLines={1}>
+                  {product.title}
+                </Text>
+                <Text style={styles.homeProductPrice}>
+                  ${product.price.toFixed(2)}
+                </Text>
+              </View>
+              <CreatorCardActions
+                creatorName={product.title}
+                isFollowing={followedProducts.has(product.id)}
+                isSubscribed={subscribedProducts.has(product.id)}
+                onToggleFollow={() =>
+                  setFollowedProducts((current) => {
+                    const next = new Set(current);
+                    if (next.has(product.id)) next.delete(product.id);
+                    else next.add(product.id);
+                    return next;
+                  })
+                }
+                onSubscribe={() =>
+                  setSubscribedProducts((current) => new Set(current).add(product.id))
+                }
+                styles={styles}
+              />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const renderHomeFooter = () => (
+    <>
+      {renderTrendingVideos()}
+      {renderHomeProducts()}
+    </>
+  );
+
   const renderHome = () => (
     <FlatList
       data={liveTrades}
-      extraData={activeVideo}
+      extraData={{
+        activeVideo,
+        favoriteTrades,
+        followedLiveTrades,
+        subscribedLiveTrades,
+        followedProducts,
+        subscribedProducts,
+      }}
+      numColumns={2}
+      columnWrapperStyle={styles.liveCardRow}
       keyExtractor={(item) => String(item.id)}
       renderItem={({ item }) => (
         <LiveCard
           trade={item}
+          cardWidth={(viewportWidth - 44) / 2}
+          isLive
+          showCreatorActions
           styles={styles}
+          isFavorite={favoriteTrades.has(item.id)}
+          isFollowing={followedLiveTrades.has(item.id)}
+          isSubscribed={subscribedLiveTrades.has(item.id)}
           isActive={
             activeVideo?.type === "feed" && activeVideo.id === item.id
+          }
+          onToggleFollow={() =>
+            setFollowedLiveTrades((current) => {
+              const next = new Set(current);
+              if (next.has(item.id)) next.delete(item.id);
+              else next.add(item.id);
+              return next;
+            })
+          }
+          onSubscribe={() =>
+            setSubscribedLiveTrades((current) => new Set(current).add(item.id))
+          }
+          onToggleFavorite={() =>
+            setFavoriteTrades((current) => {
+              const next = new Set(current);
+              if (next.has(item.id)) next.delete(item.id);
+              else next.add(item.id);
+              return next;
+            })
           }
           onPress={() => {
             setActiveVideo(null);
@@ -410,12 +686,13 @@ useEffect(() => {
         />
       )}
       ListHeaderComponent={renderHomeHeader()}
+      ListFooterComponent={renderHomeFooter}
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={viewabilityConfig}
       initialNumToRender={2}
       maxToRenderPerBatch={2}
       windowSize={3}
-      removeClippedSubviews
+      removeClippedSubviews={false}
       style={styles.scrollView}
       contentContainerStyle={[
         styles.scrollContent,
@@ -454,24 +731,75 @@ useEffect(() => {
   setShowProfileSettings(false);
 };
 
+const pickAvatar = async () => {
+  if (!session) return;
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.5,
+  });
+  if (result.canceled) return;
+
+  try {
+    const asset = result.assets[0];
+    const file = await (await fetch(asset.uri)).arrayBuffer();
+    if (file.byteLength > 2 * 1024 * 1024) throw new Error("Choose an image under 2 MB.");
+
+    const path = `${session.user.id}/avatar`;
+    const { error: uploadError } = await supabase.storage
+      .from("avatars")
+      .upload(path, file, { upsert: true, contentType: asset.mimeType || "image/jpeg" });
+    if (uploadError) throw uploadError;
+
+    const { data: link } = supabase.storage.from("avatars").getPublicUrl(path);
+    const { data, error } = await supabase
+      .from("users")
+      .update({ avatar_url: `${link.publicUrl}?t=${Date.now()}` })
+      .eq("id", session.user.id)
+      .select()
+      .single();
+    if (error) throw error;
+    setProfile(data);
+  } catch (err) {
+    Alert.alert("Error", err.message);
+  }
+};
   const renderContent = () => {
     if (activeTab === "Profile" && showProfileAnalytics) {
       return <AnalyticsScreen viewportWidth={viewportWidth} styles={styles} />;
     }
 
+    if (activeTab === "Profile" && showAccountPreferences) {
+      return (
+        <AccountPreferencesScreen
+          session={Boolean(session)}
+          styles={styles}
+          onAction={handleAccountPreferencesAction}
+        />
+      );
+    }
+
     if (activeTab === "Profile" && showProfileSettings) {
       return (
         <View style={styles.profileSettingsContent}>
-          <View style={styles.profileSettingsAvatarWrap}>
+          <Pressable onPress={pickAvatar} style={styles.profileSettingsAvatarWrap}>
             <View style={styles.profileSettingsAvatar}>
               <Text style={styles.profileAvatarInitials}>
-                {`${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()}
+               {profile?.avatar_url ? (
+  <Image source={{ uri: profile.avatar_url }}
+    style={{ width: "100%", height: "100%", borderRadius: 999 }} />
+) : (
+  <Text style={styles.profileAvatarInitials}>
+    {`${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()}
+  </Text>
+)}
               </Text>
             </View>
             <View style={styles.profileCameraBadge}>
               <Ionicons name="camera-outline" size={16} color="#18181b" />
             </View>
-          </View>
+          </Pressable>
 
           <View style={styles.profileForm}>
             <View style={styles.nameFields}>
@@ -900,18 +1228,52 @@ useEffect(() => {
       );
     }
 
+    const videoProfileItems = liveTrades.map((item) => ({
+      type: "video",
+      item,
+    }));
+    const productProfileItems = storeProducts.map((item) => ({
+      type: "product",
+      item,
+    }));
+    const likedProfileItems = [
+      ...videoProfileItems.filter(({ item }) => favoriteTrades.has(item.id)),
+      ...productProfileItems.filter(({ item }) => favoriteProducts.has(item.id)),
+    ];
+    const profileCardItems =
+      profileContentTab === "videos"
+        ? videoProfileItems
+        : profileContentTab === "store"
+          ? productProfileItems
+          : likedProfileItems;
+    const profileCardWidth = (viewportWidth - 18) / 2;
+
     return (
       <View style={styles.profileScreen}>
         <View style={styles.profileHero}>
-          <View style={styles.profileAvatar}>
-            <Text style={styles.profileAvatarInitials}>
-              {`${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()}
-            </Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View profile photo"
+            onPress={() => setShowProfilePhoto(true)}
+            style={styles.profileAvatar}
+          >
+            {profile?.avatar_url ? (
+  <Image
+    source={{ uri: profile.avatar_url }}
+    style={styles.profileAvatarImage}
+  />
+            ) : (
+  <Text style={styles.profileAvatarInitials}>
+    {`${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()}
+  </Text>
+            )}
+          </Pressable>
           <Text style={styles.profileName}>
             {firstName} {lastName}
           </Text>
-          <Text style={styles.profileEmail}>{profileEmail}</Text>
+          {profile?.bio ? (
+            <Text style={styles.profileBio}>{profile.bio}</Text>
+          ) : null}
 
           <View style={styles.profileStats}>
             <View style={styles.profileStat}>
@@ -927,60 +1289,127 @@ useEffect(() => {
               <Text style={styles.profileStatLabel}>Subscribers</Text>
             </View>
           </View>
+          <View accessibilityRole="tablist" style={styles.profileContentTabs}>
+            {profileContentTabs.map((tab) => {
+              const isSelected = profileContentTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  accessibilityRole="tab"
+                  accessibilityLabel={tab.label}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setProfileContentTab(tab.id)}
+                  style={styles.profileContentTab}
+                >
+                  <Ionicons
+                    name={tab.icon}
+                    size={24}
+                    color={isSelected ? "#f5f5f5" : "#a1a1aa"}
+                  />
+                  <View
+                    style={[
+                      styles.profileContentTabIndicator,
+                      isSelected && styles.profileContentTabIndicatorActive,
+                    ]}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        <View style={styles.profileGroups}>
-          <View style={styles.profileGroup}>
-            <Text style={styles.profileGroupTitle}>Account</Text>
-            <ProfileRow
-              icon="card-outline"
-              label="Subscription"
-              onPress={openSubscriptionDialog}
-              styles={styles}
-            />
-            <ProfileRow
-              icon="analytics-outline"
-              label="Analytics"
-              onPress={() => setShowProfileAnalytics(true)}
-              styles={styles}
-            />
-            <ProfileRow
-              icon="chatbubble-outline"
-              label="Messages"
-              onPress={() => {
-                setSelectedMessageConversationId(null);
-                setShowMessages(true);
-              }}
-              styles={styles}
-            />
-            <ProfileRow icon="shield-checkmark-outline" label="Privacy" styles={styles} />
-            <ProfileRow
-              icon={session ? "log-out-outline" : "log-in-outline"}
-              label={session ? "Log Out" : "Log In"}
-              onPress={() => {
-                if (session) {
-                  signOut().catch(console.error);
-                } else {
-                  setAuthMode("login");
-                  setShowAuth(true);
-                }
-              }}
-              styles={styles}
-            />
-          </View>
-          <View style={styles.profileGroup}>
-            <Text style={styles.profileGroupTitle}>Preferences</Text>
-            <ProfileRow
-              icon="megaphone-outline"
-              label="Ad Preferences"
-              onPress={() => {
-                adPreferencesTranslateY.setValue(0);
-                setIsAdPreferencesVisible(true);
-              }}
-              styles={styles}
-            />
-            <ProfileRow icon="link-outline" label="Connections" styles={styles} />
-            <ProfileRow icon="people-outline" label="Affiliates" styles={styles} />
-          </View>
+        <View style={styles.profileContentGrid}>
+          {profileCardItems.length ? (
+            profileCardItems.map(({ type, item }) =>
+              type === "video" ? (
+                <LiveCard
+                  key={`video-${item.id}`}
+                  trade={item}
+                  cardWidth={profileCardWidth}
+                  styles={styles}
+                  isFavorite={favoriteTrades.has(item.id)}
+                  isActive={
+                    activeVideo?.type === "feed" && activeVideo.id === item.id
+                  }
+                  onToggleFavorite={() =>
+                    setFavoriteTrades((current) => {
+                      const next = new Set(current);
+                      if (next.has(item.id)) next.delete(item.id);
+                      else next.add(item.id);
+                      return next;
+                    })
+                  }
+                  onPress={() => {
+                    setActiveVideo(null);
+                    setSelectedTrade(item);
+                  }}
+                />
+              ) : (
+                <View
+                  key={`product-${item.id}`}
+                  style={[
+                    styles.homeProductCard,
+                    { width: profileCardWidth },
+                  ]}
+                >
+                  <View style={styles.homeProductImageFrame}>
+                    <Image
+                      source={item.image}
+                      style={styles.homeProductImage}
+                      resizeMode="cover"
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${item.title}`}
+                      onPress={() => setSelectedProduct(item)}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${
+                        favoriteProducts.has(item.id)
+                          ? "Remove from"
+                          : "Add to"
+                      } favorites: ${item.title}`}
+                      accessibilityState={{
+                        selected: favoriteProducts.has(item.id),
+                      }}
+                      onPress={() =>
+                        setFavoriteProducts((current) => {
+                          const next = new Set(current);
+                          if (next.has(item.id)) next.delete(item.id);
+                          else next.add(item.id);
+                          return next;
+                        })
+                      }
+                      style={styles.homeProductFavoriteButton}
+                    >
+                      <Ionicons
+                        name={
+                          favoriteProducts.has(item.id)
+                            ? "heart"
+                            : "heart-outline"
+                        }
+                        size={19}
+                        color={
+                          favoriteProducts.has(item.id) ? "#e11d48" : "#f5f5f5"
+                        }
+                      />
+                    </Pressable>
+                  </View>
+                  <Text style={styles.homeProductTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.homeProductPrice}>
+                    ${item.price.toFixed(2)}
+                  </Text>
+                </View>
+              ),
+            )
+          ) : (
+            <Text style={styles.profileContentEmpty}>
+              No liked content yet.
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -1053,6 +1482,19 @@ useEffect(() => {
           ]}
         />
       </View>
+    );
+  }
+
+  if (
+    session &&
+    profile?.id === session.user.id &&
+    profile.onboarded === false
+  ) {
+    return (
+      <OnboardingScreen
+        userId={session.user.id}
+        onDone={() => setProfile((p) => ({ ...p, onboarded: true }))}
+      />
     );
   }
 
@@ -1166,19 +1608,28 @@ useEffect(() => {
               styles.topBar,
               activeTab === "Profile" &&
                 !showProfileAnalytics &&
+                !showAccountPreferences &&
                 styles.profileTopBar,
               showProfileSettings && styles.profileSettingsTopBar,
+              showAccountPreferences &&
+                !showProfileAnalytics &&
+                styles.profileSettingsTopBar,
               showProfileAnalytics && styles.analyticsTopBar,
             ]}
           >
-            {showProfileSettings || showProfileAnalytics ? (
+            {showProfileSettings || showProfileAnalytics || showAccountPreferences ? (
               <>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Back to profile"
                   onPress={() => {
-                    setShowProfileSettings(false);
-                    setShowProfileAnalytics(false);
+                    if (showProfileAnalytics) {
+                      setShowProfileAnalytics(false);
+                    } else if (showAccountPreferences) {
+                      setShowAccountPreferences(false);
+                    } else {
+                      setShowProfileSettings(false);
+                    }
                   }}
                   style={[
                     styles.profileBackButton,
@@ -1197,7 +1648,11 @@ useEffect(() => {
                     showProfileAnalytics && styles.analyticsTopBarTitle,
                   ]}
                 >
-                  {showProfileAnalytics ? "Analytics" : "Profile Settings"}
+                  {showProfileAnalytics
+                    ? "Analytics"
+                    : showAccountPreferences
+                      ? "Settings"
+                      : "Profile Settings"}
                 </Text>
                 <View style={styles.profileBackButton} />
               </>
@@ -1207,10 +1662,16 @@ useEffect(() => {
                 {activeTab === "Profile" ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => setShowProfileSettings(true)}
+                    accessibilityLabel="Profile options"
+                    accessibilityState={{ expanded: showProfileMenu }}
+                    onPress={() => setShowProfileMenu(true)}
                     style={styles.profileEditButton}
                   >
-                    <Text style={styles.profileEditText}>Edit</Text>
+                    <Ionicons
+                      name="ellipsis-vertical"
+                      size={22}
+                      color="#f5f5f5"
+                    />
                   </Pressable>
                 ) : null}
               </>
@@ -1225,6 +1686,9 @@ useEffect(() => {
             onBack={() => {
               if (selectedMessageConversationId) {
                 setSelectedMessageConversationId(null);
+              } else if (activeTab === "Chat") {
+                setShowMessages(false);
+                setActiveTab("Home");
               } else {
                 setShowMessages(false);
               }
@@ -1237,7 +1701,11 @@ useEffect(() => {
           renderContent()
         ) : (
           <ScrollView
-            key={activeTab}
+            key={
+              showAccountPreferences
+                ? `${activeTab}-account-preferences`
+                : activeTab
+            }
             style={styles.scrollView}
             contentContainerStyle={[
               styles.scrollContent,
@@ -1278,7 +1746,8 @@ useEffect(() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
                   setShowProfileAnalytics(false);
-                  setShowMessages(false);
+                  setShowAccountPreferences(false);
+                  setShowMessages(tab.label === "Chat");
                   setSelectedMessageConversationId(null);
                 }}
               />
@@ -1304,7 +1773,8 @@ useEffect(() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
                   setShowProfileAnalytics(false);
-                  setShowMessages(false);
+                  setShowAccountPreferences(false);
+                  setShowMessages(tab.label === "Chat");
                   setSelectedMessageConversationId(null);
                 }}
               />
@@ -1325,6 +1795,176 @@ useEffect(() => {
           onConfirm={setSubscriptionAmount}
           styles={styles}
         />
+        <Modal
+          visible={showProfileMenu}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setShowProfileMenu(false)}
+        >
+          <View style={styles.profileMenuOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close profile options"
+              onPress={() => setShowProfileMenu(false)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              accessibilityRole="menu"
+              style={[
+                styles.profileMenu,
+                { marginTop: insets.top + 54 },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  setShowProfileMenu(false);
+                  setShowProfileSettings(true);
+                }}
+                style={styles.profileMenuItem}
+              >
+                <Text style={styles.profileMenuItemText}>Edit</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  setShowProfileMenu(false);
+                  setShowAccountPreferences(true);
+                }}
+                style={styles.profileMenuItem}
+              >
+                <Text style={styles.profileMenuItemText}>
+                  Account &amp; Preferences
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+        <Modal
+          visible={showProfilePhoto}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={closeProfilePhoto}
+        >
+          <View style={styles.profilePhotoModalOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close profile photo"
+              onPress={closeProfilePhoto}
+              style={StyleSheet.absoluteFill}
+            />
+            <Animated.View
+              style={[
+                styles.profilePhotoModalDialog,
+                {
+                  paddingBottom: Math.max(insets.bottom, 18),
+                  transform: [{ translateY: profilePhotoTranslateY }],
+                },
+              ]}
+              {...profilePhotoPanResponder.panHandlers}
+            >
+              <View style={styles.profilePhotoModalDragHandle} />
+              {profile?.avatar_url ? (
+                <Image
+                  source={{ uri: profile.avatar_url }}
+                  accessibilityLabel={`${firstName} ${lastName} profile photo`}
+                  style={[
+                    styles.profilePhotoModalImage,
+                    {
+                      width: Math.min(viewportWidth - 72, 420),
+                      height: Math.min(viewportWidth - 72, 420),
+                    },
+                  ]}
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.profilePhotoModalPlaceholder,
+                    {
+                      width: Math.min(viewportWidth - 72, 420),
+                      height: Math.min(viewportWidth - 72, 420),
+                      borderRadius: Math.min(viewportWidth - 72, 420) / 2,
+                    },
+                  ]}
+                >
+                  <Text style={styles.profilePhotoModalInitials}>
+                    {`${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <Text style={styles.profilePhotoModalName}>
+                {firstName} {lastName}
+              </Text>
+              {profile?.bio ? (
+                <Text style={styles.profilePhotoModalBio}>{profile.bio}</Text>
+              ) : null}
+            </Animated.View>
+          </View>
+        </Modal>
+        <Modal
+          visible={confirmationType !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setConfirmationType(null)}
+        >
+          <View style={styles.accountConfirmationOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss account confirmation"
+              onPress={() => setConfirmationType(null)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.accountConfirmationDialog}>
+              <Text style={styles.accountConfirmationMessage}>
+                {confirmationType === "delete"
+                  ? "Are you sure you want to delete your account? This cannot be undone."
+                  : "Are you sure you want to log out?"}
+              </Text>
+              <View style={styles.accountConfirmationActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setConfirmationType(null)}
+                  style={[
+                    styles.accountConfirmationButton,
+                    styles.accountConfirmationBackButton,
+                  ]}
+                >
+                  <Text style={styles.accountConfirmationBackText}>Back</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={async () => {
+                    const action = confirmationType;
+                    setConfirmationType(null);
+                    try {
+                      if (action === "logout") {
+                        await signOut();
+                      } else if (action === "delete") {
+                        await deleteAccount();
+                      } else {
+                        return;
+                      }
+                      setAuthMode("login");
+                      setShowAuth(true);
+                    } catch (err) {
+                      Alert.alert("Error", err.message);
+                    }
+                  }}
+                  style={[
+                    styles.accountConfirmationButton,
+                    styles.accountConfirmationYesButton,
+                  ]}
+                >
+                  <Text style={styles.accountConfirmationYesText}>
+                    {confirmationType === "delete" ? "Delete" : "Yes"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
         <Modal
           visible={isAdPreferencesVisible}
           transparent
@@ -1706,11 +2346,37 @@ const styles = StyleSheet.create({
     fontSize: 19,
   },
   profileEditButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -8,
   },
-  profileEditText: {
-    color: BRAND_COLOR,
+  profileMenuOverlay: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  profileMenu: {
+    minWidth: 210,
+    marginRight: 12,
+    paddingVertical: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#3f3f46",
+    borderRadius: 12,
+    backgroundColor: "#18181b",
+    elevation: 12,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+  },
+  profileMenuItem: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  profileMenuItemText: {
+    color: "#f5f5f5",
     fontSize: 14,
     fontWeight: "500",
   },
@@ -1755,71 +2421,34 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: "700",
   },
-  segmentedControl: {
+  recommendationCarousel: {
     flexDirection: "row",
-    padding: 3,
-    borderRadius: 9,
-    backgroundColor: "#171717",
-  },
-  segment: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 7,
-  },
-  activeSegment: {
-    backgroundColor: "#ffffff",
-    shadowColor: "#000000",
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  segmentText: {
-    color: "#a1a1aa",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  activeSegmentText: {
-    color: "#000000",
-  },
-  featuredFrame: {
-    height: 214,
-    marginHorizontal: 18,
-    marginTop: 18,
-    justifyContent: "flex-end",
-  },
-  carouselPage: {
-    alignItems: "stretch",
-  },
-  featuredBack: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: "#262626",
-    backgroundColor: "#111111",
-  },
-  featuredBackOne: {
-    left: "12%",
-    right: "12%",
-    transform: [{ translateY: -16 }],
-  },
-  featuredBackTwo: {
-    left: "6%",
-    right: "6%",
-    transform: [{ translateY: -8 }],
+    gap: 12,
+    paddingHorizontal: 16,
   },
   featuredImage: {
-    height: 198,
     overflow: "hidden",
-    borderRadius: 17,
+    borderRadius: 16,
     justifyContent: "space-between",
-    padding: 13,
+    padding: 10,
   },
   featuredShade: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0, 0, 0, 0.16)",
+  },
+  recommendationLiveBadge: {
+    position: "absolute",
+    top: 9,
+    left: 9,
+    zIndex: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 4,
+    backgroundColor: "#f80000d0",
+    color: "#ffffff",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.3,
   },
   liveBadge: {
     alignSelf: "flex-start",
@@ -1827,7 +2456,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
-    backgroundColor: "rgba(0, 0, 0, 0.72)",
+    backgroundColor: "#f80000d0",
     color: "#ffffff",
     fontSize: 11,
     fontWeight: "800",
@@ -1841,18 +2470,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 16,
-    backgroundColor: "#786b4aad",
-  },
-  viewerBadge: {
-    position: "absolute",
-    left: 10,
-    bottom: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 6,
     backgroundColor: "#786b4aad",
   },
   viewerText: {
@@ -1877,21 +2494,27 @@ const styles = StyleSheet.create({
     width: 19,
     backgroundColor: BRAND_COLOR,
   },
+  liveCardRow: {
+    gap: 12,
+    paddingHorizontal: 16,
+  },
   liveCard: {
-    width: "100%",
-    alignSelf: "stretch",
-    marginBottom: 22,
+    minWidth: 0,
+    flexGrow: 0,
+    flexShrink: 0,
+    marginBottom: 18,
   },
   liveImage: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 1,
     overflow: "hidden",
+    borderRadius: 18,
     backgroundColor: "#111111",
   },
   liveCardBadge: {
     position: "absolute",
-    top: 12,
-    right: 12,
+    top: 10,
+    left: 10,
     zIndex: 1,
   },
   livePlayIndicator: {
@@ -1922,43 +2545,58 @@ const styles = StyleSheet.create({
   liveDetails: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 11,
-    paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingHorizontal: 2,
+    paddingTop: 6,
   },
   liveActions: {
     flexDirection: "row",
     flexShrink: 0,
-    gap: 4,
+    alignSelf: "flex-end",
+    marginTop: 15,
+    zIndex: 10,
+  },
+  creatorActionsMenuButton: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+  },
+  creatorActionsMenu: {
+    position: "absolute",
+    top: 38,
+    right: 0,
+    zIndex: 20,
+    elevation: 12,
+    minWidth: 150,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: "#3f3f46",
+    borderRadius: 10,
+    backgroundColor: "#18181b",
+  },
+  creatorActionsMenuItem: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  creatorActionsMenuText: {
+    color: "#f4f4f5",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  creatorActionsMenuDisabledText: {
+    color: "#71717a",
+  },
+  creatorActionsMenuReportText: {
+    color: "#c21010",
+    fontSize: 13,
+    fontWeight: "500",
   },
   liveHostRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-  },
-  liveActionButton: {
-    minHeight: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-    paddingHorizontal: 4,
-    borderWidth: 1,
-    borderColor: "#333333",
-    borderRadius: 8,
-    backgroundColor: "#171717",
-  },
-  liveActionText: {
-    color: "#f5f5f5",
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  subscribeButton: {
-    borderColor: BRAND_COLOR,
-    backgroundColor: BRAND_COLOR,
-  },
-  subscribeButtonText: {
-    color: "#000000",
   },
   creatorSubscriptionOverlay: {
     flex: 1,
@@ -2044,6 +2682,54 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "flex-end",
     backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  accountConfirmationOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  accountConfirmationDialog: {
+    width: "82%",
+    maxWidth: 360,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 20,
+    borderRadius: 14,
+    backgroundColor: "#ffffff",
+  },
+  accountConfirmationMessage: {
+    marginBottom: 16,
+    color: "#18181b",
+    fontSize: 15,
+    textAlign: "center",
+  },
+  accountConfirmationActions: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  accountConfirmationButton: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 24,
+  },
+  accountConfirmationBackButton: {
+    backgroundColor: "#f4f4f5",
+  },
+  accountConfirmationBackText: {
+    color: "#18181b",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  accountConfirmationYesButton: {
+    backgroundColor: "#eb4352",
+  },
+  accountConfirmationYesText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
   },
   adPreferencesDialog: {
     width: "100%",
@@ -2300,10 +2986,9 @@ const styles = StyleSheet.create({
     paddingTop: 1,
   },
   liveStreamTitle: {
-    marginBottom: 8,
-    color: "#f5f5f5",
-    fontSize: 15,
-    fontWeight: "700",
+    color: "#d4d4d8",
+    fontSize: 12,
+    fontWeight: "500",
   },
   liveTitle: {
     minWidth: 0,
@@ -2542,6 +3227,76 @@ const styles = StyleSheet.create({
   },
   storeFilterChipTextActive: {
     color: "#000000",
+  },
+  homeTrendingSection: {
+    width: "100%",
+    paddingTop: 28,
+    paddingBottom: 8,
+  },
+  homeTrendingRow: {
+    flexDirection: "row",
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  homeProductSection: {
+    width: "100%",
+    paddingTop: 28,
+    paddingBottom: 20,
+  },
+  homeProductGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+  },
+  homeProductCard: {
+    marginBottom: 16,
+  },
+  homeProductImageFrame: {
+    position: "relative",
+    width: "100%",
+    aspectRatio: 1,
+    overflow: "hidden",
+    borderRadius: 18,
+    backgroundColor: "#111111",
+  },
+  homeProductImage: {
+    width: "100%",
+    height: "100%",
+  },
+  homeProductFavoriteButton: {
+    position: "absolute",
+    top: 9,
+    right: 9,
+    zIndex: 2,
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 100,
+    backgroundColor: "rgba(0, 0, 0, 0.78)",
+  },
+  homeProductInfoRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 4,
+    marginTop: 4,
+  },
+  homeProductInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  homeProductTitle: {
+    marginTop: 4,
+    color: "#d4d4d8",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  homeProductPrice: {
+    marginTop: 2,
+    color: "#f5f5f5",
+    fontSize: 13,
+    fontWeight: "700",
   },
   storeProductGrid: {
     flexDirection: "row",
@@ -2935,7 +3690,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingTop: 16,
     paddingBottom: 24,
-    backgroundColor: "#111111",
+    borderTopWidth: 1,
+    borderTopColor: "#0b0b0b",
+    backgroundColor: "#000",
   },
   profileAvatar: {
     width: 82,
@@ -2944,22 +3701,77 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
+    overflow: "hidden",
     backgroundColor: "#262626",
+  },
+  profileAvatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 41,
   },
   profileAvatarInitials: {
     color: "#ffffff",
     fontSize: 24,
     fontWeight: "600",
   },
+  profilePhotoModalOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0, 0, 0, 0.85)",
+  },
+  profilePhotoModalDialog: {
+    width: "100%",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: "#18181b",
+  },
+  profilePhotoModalDragHandle: {
+    width: 40,
+    height: 4,
+    marginBottom: 12,
+    borderRadius: 2,
+    backgroundColor: "#71717a",
+  },
+  profilePhotoModalImage: {
+    borderRadius: 16,
+  },
+  profilePhotoModalPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#262626",
+  },
+  profilePhotoModalInitials: {
+    color: "#ffffff",
+    fontSize: 48,
+    fontWeight: "600",
+  },
+  profilePhotoModalName: {
+    marginTop: 16,
+    color: "#f5f5f5",
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  profilePhotoModalBio: {
+    marginTop: 4,
+    color: "#a1a1aa",
+    fontSize: 13,
+    textAlign: "center",
+  },
   profileName: {
     color: "#f5f5f5",
     fontSize: 18,
     fontWeight: "700",
   },
-  profileEmail: {
+  profileBio: {
     marginTop: 4,
     color: "#a1a1aa",
     fontSize: 12,
+    textAlign: "center",
   },
   profileStats: {
     width: "100%",
@@ -2967,6 +3779,45 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-around",
     marginTop: 14,
+  },
+  profileContentTabs: {
+    flexDirection: "row",
+    width: "100%",
+    height: 58,
+    marginTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#27272a",
+  },
+  profileContentTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  profileContentTabIndicator: {
+    position: "absolute",
+    bottom: 0,
+    width: 30,
+    height: 4,
+    borderRadius: 2,
+  },
+  profileContentTabIndicatorActive: {
+    backgroundColor: "#ef233c",
+  },
+  profileContentGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: 6,
+    paddingHorizontal: 6,
+    paddingTop: 6,
+    paddingBottom: 24,
+  },
+  profileContentEmpty: {
+    width: "100%",
+    paddingVertical: 36,
+    color: "#a1a1aa",
+    fontSize: 14,
+    textAlign: "center",
   },
   profileStat: {
     minWidth: 72,
@@ -3485,6 +4336,42 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
   },
+  videoCameraControls: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    paddingTop: 16,
+    backgroundColor: "rgba(0,0,0,0.28)",
+  },
+  videoCameraHint: {
+    marginBottom: 14,
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  videoRecordButton: {
+    width: 76,
+    height: 76,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    borderWidth: 4,
+    borderColor: "#ffffff",
+    borderRadius: 38,
+  },
+  videoRecordIndicator: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: "#ef4444",
+  },
+  videoRecordingIndicator: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+  },
   createSheetBackdrop: {
     backgroundColor: "rgba(0,0,0,0.42)",
   },
@@ -3633,6 +4520,43 @@ const styles = StyleSheet.create({
     color: "#d4d4d8",
     fontSize: 12,
     lineHeight: 21,
+  },
+  createSelectedVideo: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: "#1f1f1f",
+  },
+  createSelectedVideoText: {
+    flex: 1,
+    color: "#f5f5f5",
+    fontSize: 13,
+  },
+  createVideoActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 12,
+  },
+  createVideoAction: {
+    minHeight: 48,
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#333333",
+    borderRadius: 12,
+    backgroundColor: "#171717",
+  },
+  createVideoActionText: {
+    marginLeft: 7,
+    color: "#f5f5f5",
+    fontSize: 12,
+    fontWeight: "600",
   },
   createRulesAgreement: {
     flexDirection: "row",

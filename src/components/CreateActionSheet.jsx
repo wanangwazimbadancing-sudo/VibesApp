@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import {
+  CameraView,
+  useCameraPermissions,
+  useMicrophonePermissions,
+} from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import {
   Alert,
   Animated,
@@ -26,6 +31,7 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
   const { height: windowHeight } = useWindowDimensions();
   const [activeAction, setActiveAction] = useState(null);
   const [form, setForm] = useState({
+    videoCaption: "",
     productName: "",
     price: "",
     affiliateLink: "",
@@ -40,7 +46,15 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
   const [deliveryMethods, setDeliveryMethods] = useState([]);
   const [acceptedLiveRules, setAcceptedLiveRules] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isVideoCameraOpen, setIsVideoCameraOpen] = useState(false);
+  const [isVideoCameraReady, setIsVideoCameraReady] = useState(false);
+  const [isRecordingVideo, setIsRecordingVideo] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [microphonePermission, requestMicrophonePermission] =
+    useMicrophonePermissions();
+  const cameraRef = useRef(null);
+  const recordingCancelledRef = useRef(false);
   const sheetTranslateY = useRef(new Animated.Value(520)).current;
 
   const closeSheet = useCallback(() => {
@@ -65,6 +79,15 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
+        if (isVideoCameraOpen) {
+          if (isRecordingVideo) {
+            recordingCancelledRef.current = true;
+            cameraRef.current?.stopRecording();
+          } else {
+            setIsVideoCameraOpen(false);
+          }
+          return true;
+        }
         if (isCameraOpen) {
           setIsCameraOpen(false);
           return true;
@@ -78,7 +101,13 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
       animation.stop();
       subscription.remove();
     };
-  }, [closeSheet, isCameraOpen, sheetTranslateY]);
+  }, [
+    closeSheet,
+    isCameraOpen,
+    isRecordingVideo,
+    isVideoCameraOpen,
+    sheetTranslateY,
+  ]);
 
   const panResponder = useMemo(
     () =>
@@ -133,6 +162,82 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
     );
   };
 
+  const pickVideoFromDevice = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["videos"],
+        quality: 1,
+      });
+      if (!result.canceled) setSelectedVideo(result.assets[0]);
+    } catch (error) {
+      Alert.alert("Unable to select video", error.message);
+    }
+  };
+
+  const openVideoCamera = async () => {
+    try {
+      const camera = cameraPermission?.granted
+        ? cameraPermission
+        : await requestCameraPermission();
+      if (!camera.granted) {
+        Alert.alert(
+          "Camera access needed",
+          "Allow camera access to record a video.",
+        );
+        return;
+      }
+
+      const microphone = microphonePermission?.granted
+        ? microphonePermission
+        : await requestMicrophonePermission();
+      if (!microphone.granted) {
+        Alert.alert(
+          "Microphone access needed",
+          "Allow microphone access to record video with sound.",
+        );
+        return;
+      }
+
+      setIsVideoCameraReady(false);
+      setIsVideoCameraOpen(true);
+    } catch (error) {
+      Alert.alert("Unable to open camera", error.message);
+    }
+  };
+
+  const recordVideo = async () => {
+    if (!cameraRef.current || !isVideoCameraReady) {
+      Alert.alert("Camera not ready", "Wait for the camera to finish loading.");
+      return;
+    }
+
+    recordingCancelledRef.current = false;
+    setIsRecordingVideo(true);
+    try {
+      const result = await cameraRef.current.recordAsync();
+      if (result?.uri && !recordingCancelledRef.current) {
+        setSelectedVideo({ uri: result.uri, fileName: "Recorded video" });
+      }
+    } catch (error) {
+      if (!recordingCancelledRef.current) {
+        Alert.alert("Unable to record video", error.message);
+      }
+    } finally {
+      setIsRecordingVideo(false);
+      setIsVideoCameraOpen(false);
+      recordingCancelledRef.current = false;
+    }
+  };
+
+  const closeVideoCamera = () => {
+    if (isRecordingVideo) {
+      recordingCancelledRef.current = true;
+      cameraRef.current?.stopRecording();
+      return;
+    }
+    setIsVideoCameraOpen(false);
+  };
+
   const canGoLive =
     form.liveName.trim().length > 0 &&
     liveCategory.length > 0 &&
@@ -166,6 +271,63 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
   );
 
   const renderActionForm = () => {
+    if (activeAction === "video") {
+      return (
+        <>
+          <View style={styles.createField}>
+            <Text style={styles.createFieldLabel}>Video</Text>
+            {selectedVideo ? (
+              <View style={styles.createSelectedVideo}>
+                <Ionicons
+                  name="videocam-outline"
+                  size={20}
+                  color={BRAND_COLOR}
+                />
+                <Text numberOfLines={1} style={styles.createSelectedVideoText}>
+                  {selectedVideo.fileName || "Video selected"}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.createRulesText}>
+                Upload a video from your device or record one now.
+              </Text>
+            )}
+            <View style={styles.createVideoActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={pickVideoFromDevice}
+                style={styles.createVideoAction}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={18}
+                  color={BRAND_COLOR}
+                />
+                <Text style={styles.createVideoActionText}>
+                  Upload from device
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={openVideoCamera}
+                style={styles.createVideoAction}
+              >
+                <Ionicons
+                  name="videocam-outline"
+                  size={18}
+                  color={BRAND_COLOR}
+                />
+                <Text style={styles.createVideoActionText}>Take a video</Text>
+              </Pressable>
+            </View>
+          </View>
+          {renderField("Caption", "videoCaption", "Add a caption", {
+            multiline: true,
+          })}
+        </>
+      );
+    }
+
     if (activeAction === "product") {
       return (
         <>
@@ -363,6 +525,67 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
             </Pressable>
             <Text style={styles.liveCameraTitle}>Live camera</Text>
             <View style={styles.liveCameraHeaderSpacer} />
+          </View>
+        </View>
+      ) : isVideoCameraOpen ? (
+        <View style={styles.liveCameraScreen}>
+          <CameraView
+            ref={cameraRef}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            mode="video"
+            videoQuality="720p"
+            onCameraReady={() => setIsVideoCameraReady(true)}
+          />
+          <View
+            style={[
+              styles.liveCameraHeader,
+              { paddingTop: insets.top + 12 },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Return to video post"
+              onPress={closeVideoCamera}
+              style={styles.liveCameraCloseButton}
+            >
+              <Ionicons name="chevron-back" size={22} color="#ffffff" />
+            </Pressable>
+            <Text style={styles.liveCameraTitle}>Record video</Text>
+            <View style={styles.liveCameraHeaderSpacer} />
+          </View>
+          <View
+            style={[
+              styles.videoCameraControls,
+              { paddingBottom: Math.max(insets.bottom, 24) },
+            ]}
+          >
+            <Text style={styles.videoCameraHint}>
+              {isRecordingVideo
+                ? "Recording - tap to finish"
+                : isVideoCameraReady
+                  ? "Tap to start recording"
+                  : "Preparing camera"}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isRecordingVideo ? "Stop recording" : "Start video recording"
+              }
+              disabled={!isVideoCameraReady}
+              onPress={() => {
+                if (isRecordingVideo) cameraRef.current?.stopRecording();
+                else recordVideo();
+              }}
+              style={styles.videoRecordButton}
+            >
+              <View
+                style={[
+                  styles.videoRecordIndicator,
+                  isRecordingVideo && styles.videoRecordingIndicator,
+                ]}
+              />
+            </Pressable>
           </View>
         </View>
       ) : (

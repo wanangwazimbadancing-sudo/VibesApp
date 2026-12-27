@@ -176,7 +176,7 @@ export const storeCategories = [
 export const tabs = [
   { label: "Home", icon: "home-outline", activeIcon: "home" },
   { label: "Search", icon: "search" },
-  { label: "Store", icon: "albums-outline" },
+  { label: "Chat", icon: "chatbubble-outline", activeIcon: "chatbubble" },
   { label: "Profile", icon: "person-circle-outline" },
 ];
 
@@ -193,6 +193,12 @@ export const createActions = [
     title: "Upload a product",
     description: "Add product details, pricing, and delivery options.",
     icon: "cube-outline",
+  },
+  {
+    id: "video",
+    title: "Post a video",
+    description: "Record a video or upload one from your device.",
+    icon: "videocam-outline",
   },
   {
     id: "live",

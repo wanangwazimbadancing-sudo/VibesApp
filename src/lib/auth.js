@@ -52,3 +52,13 @@ export async function sendResetEmail(email) {
   });
   if (error) throw error;
 }
+
+export async function deleteAccount() {
+  const { data: { session } } = await supabase.auth.getSession();
+  const res = await fetch(`${process.env.EXPO_PUBLIC_API_URL}/me`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+  if (!res.ok) throw new Error('Could not delete account');
+  await supabase.auth.signOut();
+}
