@@ -28,7 +28,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -42,15 +43,14 @@
         "expo-camera",
         {
           "cameraPermission": "Allow Naa to access your camera for live video.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false
+          "microphonePermission": "Allow Naa to record audio with your videos.",
+          "recordAudioAndroid": true
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Naa to access your photos to select a profile picture.",
-          "microphonePermission": false
+          "photosPermission": "Allow Naa to access your photos to select a profile picture."
         }
       ],
       [

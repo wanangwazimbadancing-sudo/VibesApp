@@ -68,6 +68,7 @@ export default function Home() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [profileEmail, setProfileEmail] = useState("user@vibes.app");
+  const [bio, setBio] = useState("");
   const [gender, setGender] = useState("Male");
   const [showGenderOptions, setShowGenderOptions] = useState(false);
   const [showStoreFilters, setShowStoreFilters] = useState(false);
@@ -252,6 +253,7 @@ useEffect(() => {
   if (!session) {
     setProfile(null);
     setProfileEmail("user@vibes.app");
+    setBio("");
     return;
   }
   setShowOnboarding(false);
@@ -265,6 +267,7 @@ useEffect(() => {
       const [first = "", ...rest] = (data.display_name || "").split(" ");
       setFirstName(first);
       setLastName(rest.join(" "));
+      setBio(data.bio || "");
       if (data.gender) {
         setGender(data.gender[0].toUpperCase() + data.gender.slice(1));
       }
@@ -718,6 +721,7 @@ useEffect(() => {
     .update({
       display_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
       gender: gender.toLowerCase(),
+      bio: bio.trim() || null,
     })
     .eq("id", session.user.id)
     .select()
@@ -868,6 +872,24 @@ const pickAvatar = async () => {
                 ))}
               </View>
             ) : null}
+
+            <View>
+              <View style={styles.profileBioLabelRow}>
+                <Text style={styles.profileFieldLabel}>Bio</Text>
+                <Text style={styles.profileBioCounter}>{bio.length}/30</Text>
+              </View>
+              <TextInput
+                accessibilityLabel="Bio"
+                value={bio}
+                onChangeText={setBio}
+                style={styles.profileBioInput}
+                placeholder="Add a bio"
+                placeholderTextColor="#a1a1aa"
+                multiline
+                maxLength={30}
+                textAlignVertical="top"
+              />
+            </View>
 
             <Text style={styles.profileFieldLabel}>Email</Text>
             <TextInput
@@ -3929,6 +3951,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#333333",
     borderRadius: 23,
+    backgroundColor: "#111111",
+    color: "#f5f5f5",
+    fontSize: 14,
+  },
+  profileBioLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  profileBioCounter: {
+    marginBottom: 7,
+    color: "#71717a",
+    fontSize: 11,
+  },
+  profileBioInput: {
+    minHeight: 76,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: "#333333",
+    borderRadius: 16,
     backgroundColor: "#111111",
     color: "#f5f5f5",
     fontSize: 14,

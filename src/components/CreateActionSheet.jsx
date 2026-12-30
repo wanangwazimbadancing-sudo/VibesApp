@@ -10,6 +10,7 @@ import {
   Alert,
   Animated,
   BackHandler,
+  Modal,
   PanResponder,
   Pressable,
   ScrollView,
@@ -26,6 +27,7 @@ import {
   liveAgeLimits,
   liveCategories,
 } from "../data";
+import UploadPost from "./UploadPost.jsx";
 
 export default function CreateActionSheet({ onClose, insets, styles }) {
   const { height: windowHeight } = useWindowDimensions();
@@ -503,6 +505,17 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
   const sheetHeight = activeAction
     ? Math.min(windowHeight * 0.82, 660)
     : 360;
+
+  if (activeAction === "video" || activeAction === "product") {
+    return (
+      <Modal visible animationType="slide" onRequestClose={() => setActiveAction(null)}>
+        <UploadPost
+          initialType={activeAction === "product" ? "product" : "post"}
+          onClose={onClose}
+        />
+      </Modal>
+    );
+  }
 
   return (
     <View style={styles.createSheetOverlay}>
