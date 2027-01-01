@@ -73,7 +73,7 @@ const continueReset = async () => {
   );
 
   return (
-    <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.authSafeArea} edges={["bottom"]}>
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <ScrollView
         style={styles.authScroll}

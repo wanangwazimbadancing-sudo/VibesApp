@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import {Alert,Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
+import {ActivityIndicator,Alert,Animated,BackHandler,FlatList,Image,Modal,PanResponder,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions,} from "react-native";
+import { clearVideoCacheAsync } from "expo-video";
 import {SafeAreaView,useSafeAreaInsets,} from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
-import {BRAND_COLOR,initialSearchHistory,liveTrades,storeCategories,storePriceRanges,storeProducts,stores,tabs,} from "../src/data";
+import {BRAND_COLOR,liveTrades,storeCategories,storePriceRanges,storeProducts,stores,tabs,} from "../src/data";
 import AnalyticsScreen from "../src/components/AnalyticsScreen";
 import AccountPreferencesScreen from "../src/components/AccountPreferencesScreen";
+import NotificationsScreen from "../src/components/NotificationsScreen";
 import AuthScreen from "../src/components/AuthScreen";
 import { useAuth } from "../src/lib/AuthContext";
 import { deleteAccount, signOut } from "../src/lib/auth";
 import {BottomNavigationTab,SectionTitle,} from "../src/components/CommonComponents";
 import CreateActionSheet from "../src/components/CreateActionSheet";
-import CreatorCardActions from "../src/components/CreatorCardActions";
 import LiveCard from "../src/components/LiveCard";
 import LiveTradeScreen from "../src/components/LiveTradeScreen";
+import HomePostCard from "../src/components/HomePostCard";
 import MessagesScreen from "../src/components/MessagesScreen";
+import PublicProfileScreen from "../src/components/PublicProfileScreen";
+import PublicProfileModal from "../src/components/PublicProfileModal";
 import PasswordResetScreen from "../src/components/PasswordResetScreen";
 import StoreProductDetailScreen from "../src/components/StoreProductDetailScreen";
 import SubscriptionPlansModal from "../src/components/SubscriptionPlansModal";
@@ -29,8 +33,16 @@ import * as ImagePicker from "expo-image-picker";
 
 const adPreferenceOptions = [
   { id: "none", label: "Don't allow adverts on my posts" },
-  { id: "niche", label: "Only adverts in my niche" },
-  { id: "all", label: "Allow all" },
+  {
+    id: "niche",
+    label: "Only adverts in my niche",
+    detail: "$4 for up to 1,000 impressions",
+  },
+  {
+    id: "all",
+    label: "Allow all",
+    detail: "$10 for up to 10,000 impressions",
+  },
 ];
 
 const profileContentTabs = [
@@ -51,6 +63,7 @@ export default function Home() {
   const [showProfileSettings, setShowProfileSettings] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccountPreferences, setShowAccountPreferences] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState("videos");
   const [showProfilePhoto, setShowProfilePhoto] = useState(false);
   const [confirmationType, setConfirmationType] = useState(null);
@@ -62,9 +75,22 @@ export default function Home() {
   const [showMessages, setShowMessages] = useState(false);
   const [selectedMessageConversationId, setSelectedMessageConversationId] =
     useState(null);
+  const [selectedPublicProfileId, setSelectedPublicProfileId] = useState(null);
+  const [selectedPublicProfileModalId, setSelectedPublicProfileModalId] =
+    useState(null);
   const [firstName, setFirstName] = useState("Vibes");
   const [lastName, setLastName] = useState("User");
   const [profile, setProfile] = useState(null);
+  const [profilePosts, setProfilePosts] = useState([]);
+  const [profileProducts, setProfileProducts] = useState([]);
+  const [profileContentLoading, setProfileContentLoading] = useState(false);
+  const [profileContentError, setProfileContentError] = useState("");
+  const [homePosts, setHomePosts] = useState([]);
+  const [trendingPosts, setTrendingPosts] = useState([]);
+  const [homePostsLoading, setHomePostsLoading] = useState(true);
+  const [trendingPostsLoading, setTrendingPostsLoading] = useState(true);
+  const [homePostsError, setHomePostsError] = useState("");
+  const [trendingPostsError, setTrendingPostsError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [profileEmail, setProfileEmail] = useState("user@vibes.app");
@@ -79,20 +105,34 @@ export default function Home() {
   const [favoriteTrades, setFavoriteTrades] = useState(() => new Set());
   const [followedLiveTrades, setFollowedLiveTrades] = useState(() => new Set());
   const [subscribedLiveTrades, setSubscribedLiveTrades] = useState(() => new Set());
-  const [followedProducts, setFollowedProducts] = useState(() => new Set());
-  const [subscribedProducts, setSubscribedProducts] = useState(() => new Set());
   const [showSplash, setShowSplash] = useState(true);
   const [subscriptionAmount, setSubscriptionAmount] = useState(null);
   const [isSubscriptionDialogVisible, setIsSubscriptionDialogVisible] =
     useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [recommendationType, setRecommendationType] = useState("lives");
   const [activeVideo, setActiveVideo] = useState(null);
+  const [selectedHomePost, setSelectedHomePost] = useState(null);
+  const [selectedPostNavigation, setSelectedPostNavigation] = useState([]);
   const [selectedTrade, setSelectedTrade] = useState(null);
+  const [isClearingVideoCache, setIsClearingVideoCache] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isCreateSheetVisible, setIsCreateSheetVisible] = useState(false);
   const [search, setSearch] = useState("");
-  const [searchHistory, setSearchHistory] = useState(initialSearchHistory);
+  const [searchResults, setSearchResults] = useState({
+    people: [],
+    videos: [],
+    products: [],
+  });
+  const [searchRelatedQueries, setSearchRelatedQueries] = useState([]);
+  const [searchFeed, setSearchFeed] = useState([]);
+  const [searchIsFallback, setSearchIsFallback] = useState(false);
+  const [searchResultsLoading, setSearchResultsLoading] = useState(false);
+  const [searchResultsError, setSearchResultsError] = useState("");
+  const [searchHistory, setSearchHistory] = useState([]);
   const carouselRef = useRef(null);
+  const videoCacheTargetRef = useRef(null);
+  const videoCacheAnchorIndexRef = useRef(0);
   const splashOpacity = useRef(new Animated.Value(0)).current;
   const splashScale = useRef(new Animated.Value(0.82)).current;
   const openSubscriptionDialog = useCallback(
@@ -103,6 +143,59 @@ export default function Home() {
     () => setIsSubscriptionDialogVisible(false),
     [],
   );
+  const authSheetHeight = viewportHeight * 0.6;
+  const authSheetTranslateY = useRef(new Animated.Value(authSheetHeight)).current;
+  const closeAuthModal = useCallback(() => {
+    Animated.timing(authSheetTranslateY, {
+      toValue: authSheetHeight,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setShowAuth(false);
+    });
+  }, [authSheetHeight, authSheetTranslateY]);
+  const authSheetPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_event, gestureState) =>
+          gestureState.dy > 6 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderMove: (_event, gestureState) => {
+          authSheetTranslateY.setValue(Math.max(0, gestureState.dy));
+        },
+        onPanResponderRelease: (_event, gestureState) => {
+          if (gestureState.dy > 120 || gestureState.vy > 1.1) {
+            closeAuthModal();
+            return;
+          }
+
+          Animated.spring(authSheetTranslateY, {
+            toValue: 0,
+            damping: 24,
+            stiffness: 180,
+            useNativeDriver: true,
+          }).start();
+        },
+        onPanResponderTerminationRequest: () => false,
+      }),
+    [authSheetTranslateY, closeAuthModal],
+  );
+  useEffect(() => {
+    if (!showAuth) {
+      authSheetTranslateY.setValue(authSheetHeight);
+      return undefined;
+    }
+
+    const animation = Animated.spring(authSheetTranslateY, {
+      toValue: 0,
+      damping: 24,
+      stiffness: 180,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [authSheetHeight, authSheetTranslateY, showAuth]);
   const handleAccountPreferencesAction = (action) => {
     switch (action) {
       case "subscription":
@@ -111,9 +204,8 @@ export default function Home() {
       case "analytics":
         setShowProfileAnalytics(true);
         break;
-      case "messages":
-        setSelectedMessageConversationId(null);
-        setShowMessages(true);
+      case "notifications":
+        setShowNotifications(true);
         break;
       case "logout":
         setShowAccountPreferences(false);
@@ -249,9 +341,203 @@ export default function Home() {
     setActiveVideo(null);
   }, [activeTab]);
 
+const refreshProfileContent = useCallback(async () => {
+  if (!session) {
+    setProfilePosts([]);
+    setProfileProducts([]);
+    setProfileContentError("");
+    setProfileContentLoading(false);
+    return;
+  }
+
+  setProfileContentLoading(true);
+  setProfileContentError("");
+  try {
+    const { data: posts, error: postsError } = await supabase
+      .from("videos")
+      .select("id, owner_id, caption, category, media_type, video_url, image_urls, cover_url, created_at")
+      .eq("owner_id", session.user.id)
+      .order("created_at", { ascending: false });
+    if (postsError) throw postsError;
+    setProfilePosts(posts || []);
+
+    const { data: store, error: storeError } = await supabase
+      .from("stores")
+      .select("id")
+      .eq("owner_id", session.user.id)
+      .maybeSingle();
+    if (storeError) throw storeError;
+    if (!store) {
+      setProfileProducts([]);
+      return;
+    }
+
+    const { data: products, error: productsError } = await supabase
+      .from("products")
+      .select("id, post_id, title, category, price, description, image_url")
+      .eq("store_id", store.id);
+    if (productsError) throw productsError;
+    setProfileProducts(products || []);
+  } catch (error) {
+    console.error("Failed to load profile content:", error);
+    setProfileContentError(error.message || "Could not load your profile content.");
+  } finally {
+    setProfileContentLoading(false);
+  }
+}, [session]);
+
+useEffect(() => {
+  refreshProfileContent();
+}, [refreshProfileContent]);
+
+const refreshHomeContent = useCallback(async () => {
+  setHomePostsLoading(true);
+  setTrendingPostsLoading(true);
+  setHomePostsError("");
+  setTrendingPostsError("");
+
+  const attachOwners = async (posts) => {
+    const ownerIds = [...new Set(posts.map((post) => post.owner_id).filter(Boolean))];
+    if (!ownerIds.length) return posts.map((post) => ({ ...post, owner: null }));
+
+    const { data: owners, error } = await supabase
+      .from("public_profiles")
+      .select("id, username, display_name, avatar_url")
+      .in("id", ownerIds);
+    if (error) throw error;
+
+    return posts.map((post) => ({
+      ...post,
+      owner: owners.find((owner) => owner.id === post.owner_id) || null,
+    }));
+  };
+
+  const loadHomePosts = async () => {
+    try {
+      const { data: posts, error } = await supabase
+        .from("videos")
+        .select("*, products(id, title, price, image_url)")
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (error) throw error;
+
+      setHomePosts(await attachOwners(posts || []));
+    } catch (error) {
+      console.error("Failed to load homepage posts:", error);
+      setHomePostsError(error.message || "Could not load posts.");
+    } finally {
+      setHomePostsLoading(false);
+    }
+  };
+
+  const loadTrendingPosts = async () => {
+    try {
+      const now = new Date();
+      const { data: recentPosts, error } = await supabase
+        .from("videos")
+        .select("*, products(id, title, price, image_url)")
+        .gte("created_at", new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString())
+        .lte("created_at", now.toISOString())
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+
+      const postIds = (recentPosts || []).map((post) => post.id);
+      if (!postIds.length) {
+        setTrendingPosts([]);
+        return;
+      }
+
+      const likeCounts = new Map();
+      let offset = 0;
+      while (true) {
+        const { data: likes, error: likesError } = await supabase
+          .from("likes")
+          .select("post_id")
+          .in("post_id", postIds)
+          .range(offset, offset + 999);
+        if (likesError) throw likesError;
+        likes.forEach(({ post_id: postId }) => {
+          likeCounts.set(postId, (likeCounts.get(postId) || 0) + 1);
+        });
+        if (likes.length < 1000) break;
+        offset += 1000;
+      }
+
+      const rankedPosts = (recentPosts || [])
+        .map((post) => ({ ...post, likeCount: likeCounts.get(post.id) || 0 }))
+        .filter((post) => post.likeCount > 0)
+        .sort(
+          (first, second) =>
+            second.likeCount - first.likeCount ||
+            new Date(second.created_at).getTime() -
+              new Date(first.created_at).getTime(),
+        );
+      setTrendingPosts(await attachOwners(rankedPosts));
+    } catch (error) {
+      console.error("Failed to load trending homepage posts:", error);
+      setTrendingPostsError(error.message || "Could not load trending posts.");
+    } finally {
+      setTrendingPostsLoading(false);
+    }
+  };
+
+  await Promise.all([loadHomePosts(), loadTrendingPosts()]);
+}, []);
+
+useEffect(() => {
+  refreshHomeContent();
+}, [refreshHomeContent]);
+
+useEffect(() => {
+  if (!isClearingVideoCache) return undefined;
+  let isActive = true;
+  const timeoutId = setTimeout(async () => {
+    try {
+      await clearVideoCacheAsync();
+    } catch (error) {
+      console.error("Failed to clear video cache:", error);
+    }
+
+    if (!isActive) return;
+    const target = videoCacheTargetRef.current;
+    videoCacheTargetRef.current = null;
+    if (target?.type === "post") {
+      setSelectedHomePost(target.item);
+    } else if (target?.type === "trade") {
+      setSelectedPostNavigation([]);
+      setSelectedTrade(target.item);
+    } else {
+      setSelectedPostNavigation([]);
+    }
+    setIsClearingVideoCache(false);
+  }, 0);
+
+  return () => {
+    isActive = false;
+    clearTimeout(timeoutId);
+  };
+}, [isClearingVideoCache]);
+
+const refreshAfterPostCreated = useCallback(async () => {
+  await Promise.all([refreshProfileContent(), refreshHomeContent()]);
+}, [refreshHomeContent, refreshProfileContent]);
+
+const postsByCategory = useMemo(
+  () =>
+    homePosts.reduce((groups, post) => {
+      const category = post.category?.trim() || "Other";
+      if (!groups[category]) groups[category] = [];
+      groups[category].push(post);
+      return groups;
+    }, {}),
+  [homePosts],
+);
+
 useEffect(() => {
   if (!session) {
     setProfile(null);
+    setFirstName("Vibes");
+    setLastName("User");
     setProfileEmail("user@vibes.app");
     setBio("");
     return;
@@ -289,7 +575,9 @@ useEffect(() => {
   }, [showProfileAnalytics]);
 
   useEffect(() => {
-    if (!showAccountPreferences || showProfileAnalytics) return undefined;
+    if (!showAccountPreferences || showProfileAnalytics || showNotifications) {
+      return undefined;
+    }
 
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
@@ -300,7 +588,21 @@ useEffect(() => {
     );
 
     return () => subscription.remove();
-  }, [showAccountPreferences, showProfileAnalytics]);
+  }, [showAccountPreferences, showProfileAnalytics, showNotifications]);
+
+  useEffect(() => {
+    if (!showNotifications) return undefined;
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setShowNotifications(false);
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [showNotifications]);
 
   useEffect(() => {
     if (!showMessages) return undefined;
@@ -359,7 +661,7 @@ useEffect(() => {
     return () => animation.stop();
   }, [splashOpacity, splashScale]);
 
-  const recommendations = liveTrades;
+  const recommendations = recommendationType === "lives" ? liveTrades : stores;
   const recommendationCardWidth = 150;
   const recommendationCardHeight = 150;
   const recommendationCardPitch = recommendationCardWidth + 12;
@@ -369,12 +671,173 @@ useEffect(() => {
   );
   const recommendationPageCount =
     Math.ceil(recommendationMaxOffset / recommendationCardPitch) + 1;
-  const filteredSearchProducts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return storeProducts.filter((product) =>
-      `${product.title} ${product.category}`.toLowerCase().includes(query),
-    );
-  }, [search]);
+  useEffect(() => {
+    if (activeTab !== "Search") return undefined;
+
+    let cancelled = false;
+    const rawQuery = search.trim();
+    const query = rawQuery
+      .replace(/[^\p{L}\p{N}_ -]/gu, "")
+      .trim()
+      .slice(0, 80);
+
+    const timeoutId = setTimeout(async () => {
+      setSearchRelatedQueries([]);
+      setSearchFeed([]);
+      setSearchIsFallback(false);
+
+      if (!rawQuery || !query) {
+        setSearchResults({ people: [], videos: [], products: [] });
+        setSearchResultsError("");
+        setSearchResultsLoading(false);
+        return;
+      }
+
+      setSearchResultsLoading(true);
+      setSearchResultsError("");
+      try {
+        const loadResults = async (terms) => {
+          let peopleRequest = supabase
+            .from("public_profiles")
+            .select("id, username, display_name, avatar_url, followers_count");
+          let videosRequest = supabase
+            .from("videos")
+            .select("id, owner_id, caption, category, media_type, video_url, image_urls, cover_url, created_at, products(id, title, price, image_url)")
+            .eq("media_type", "video");
+          let productsRequest = supabase
+            .from("products")
+            .select("id, store_id, post_id, title, category, price, description, image_url");
+
+          if (terms.length) {
+            const filters = (columns) =>
+              columns.flatMap((column) =>
+                terms.map((term) => `${column}.ilike.%${term}%`),
+              ).join(",");
+            peopleRequest = peopleRequest.or(
+              filters(["username", "display_name"]),
+            );
+            videosRequest = videosRequest.or(
+              filters(["caption", "category"]),
+            );
+            productsRequest = productsRequest.or(
+              filters(["title", "category", "description"]),
+            );
+          } else {
+            peopleRequest = peopleRequest
+              .order("followers_count", { ascending: false });
+            videosRequest = videosRequest
+              .order("created_at", { ascending: false });
+            productsRequest = productsRequest
+              .order("title", { ascending: true });
+          }
+
+          const [peopleResult, videosResult, productsResult] = await Promise.all([
+            peopleRequest.limit(12),
+            videosRequest.limit(12),
+            productsRequest.limit(12),
+          ]);
+          if (peopleResult.error) throw peopleResult.error;
+          if (videosResult.error) throw videosResult.error;
+          if (productsResult.error) throw productsResult.error;
+
+          const ownerIds = [
+            ...new Set((videosResult.data ?? []).map((post) => post.owner_id).filter(Boolean)),
+          ];
+          let owners = [];
+          if (ownerIds.length) {
+            const { data, error } = await supabase
+              .from("public_profiles")
+              .select("id, username, display_name, avatar_url")
+              .in("id", ownerIds);
+            if (error) throw error;
+            owners = data ?? [];
+          }
+
+          return {
+            people: peopleResult.data ?? [],
+            videos: (videosResult.data ?? []).map((post) => ({
+              ...post,
+              owner: owners.find((owner) => owner.id === post.owner_id) || null,
+            })),
+            products: (productsResult.data ?? []).map((product) => ({
+              ...product,
+              image: product.image_url ? { uri: product.image_url } : undefined,
+            })),
+          };
+        };
+
+        let results = await loadResults(query ? [query] : []);
+        if (cancelled) return;
+
+        const hasMatches = results.people.length
+          || results.videos.length
+          || results.products.length;
+        if (query && !hasMatches) {
+          const stopWords = new Set(["and", "for", "the", "with", "from", "your"]);
+          const terms = [...new Set(query.toLowerCase().split(/\s+/))]
+            .filter((term) => term.length > 1 && !stopWords.has(term))
+            .slice(0, 5);
+          results = terms.length
+            ? await loadResults(terms)
+            : { people: [], videos: [], products: [] };
+          if (cancelled) return;
+
+          const { data: feedPosts, error: feedError } = await supabase
+            .from("videos")
+            .select("id, owner_id, caption, category, media_type, video_url, image_urls, cover_url, created_at, products(id, title, price, image_url)")
+            .eq("media_type", "video")
+            .order("created_at", { ascending: false })
+            .limit(12);
+          if (feedError) throw feedError;
+          const feedOwnerIds = [
+            ...new Set((feedPosts ?? []).map((post) => post.owner_id).filter(Boolean)),
+          ];
+          let feedOwners = [];
+          if (feedOwnerIds.length) {
+            const { data, error } = await supabase
+              .from("public_profiles")
+              .select("id, username, display_name, avatar_url")
+              .in("id", feedOwnerIds);
+            if (error) throw error;
+            feedOwners = data ?? [];
+          }
+
+          const relatedVideoIds = new Set(results.videos.map((post) => post.id));
+          const feed = (feedPosts ?? []).filter(
+            (post) => !relatedVideoIds.has(post.id),
+          ).map((post) => ({
+            ...post,
+            owner: feedOwners.find((owner) => owner.id === post.owner_id) || null,
+          }));
+          const suggestions = [...new Set([
+            ...terms,
+            ...feed.map((post) => post.category).filter(Boolean),
+          ])]
+            .filter((suggestion) => suggestion.toLowerCase() !== query.toLowerCase())
+            .slice(0, 6);
+
+          setSearchRelatedQueries(suggestions);
+          setSearchFeed(feed);
+          setSearchIsFallback(true);
+        }
+
+        setSearchResults(results);
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Failed to search:", error);
+        setSearchResultsError(error.message || "Could not load search results.");
+        setSearchResults({ people: [], videos: [], products: [] });
+      } finally {
+        if (!cancelled) setSearchResultsLoading(false);
+      }
+    }, rawQuery ? 250 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [activeTab, search]);
+
   const recordSearch = (query) => {
     const value = query.trim();
     if (!value) return;
@@ -404,12 +867,46 @@ useEffect(() => {
     });
   };
 
+  const selectRecommendationType = (type) => {
+    setRecommendationType(type);
+    setActiveIndex(0);
+    carouselRef.current?.scrollTo({ x: 0, animated: false });
+  };
+
   const renderHomeHeader = () => (
     <>
       <View style={styles.section}>
-        <SectionTitle styles={styles}>
-          Recommended for you
-        </SectionTitle>
+        <View style={styles.recommendationHeader}>
+          <Text style={styles.sectionTitle}>Recommended for you</Text>
+          <View style={styles.recommendationTypeSwitch}>
+            {[
+              { value: "lives", label: "Lives" },
+              { value: "stores", label: "Stores" },
+            ].map(({ value, label }) => (
+              <Pressable
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: recommendationType === value }}
+                onPress={() => selectRecommendationType(value)}
+                style={[
+                  styles.recommendationTypeButton,
+                  recommendationType === value &&
+                    styles.recommendationTypeButtonSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.recommendationTypeText,
+                    recommendationType === value &&
+                      styles.recommendationTypeTextSelected,
+                  ]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
 
         <ScrollView
           ref={carouselRef}
@@ -430,38 +927,70 @@ useEffect(() => {
             setActiveIndex(index);
           }}
         >
-          {recommendations.map((item) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Watch ${item.host}'s live video and comments`}
-              onPress={() => {
-                setActiveVideo(null);
-                setSelectedTrade(item);
-              }}
-              style={[
-                styles.featuredImage,
-                {
-                  width: recommendationCardWidth,
-                  height: recommendationCardHeight,
-                },
-              ]}
-            >
-              <Image
-                source={item.thumbnail}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-              />
-              <View style={styles.featuredShade} />
-              <Text style={styles.recommendationLiveBadge}>LIVE</Text>
-              <View style={styles.featuredViewerBadge}>
-                <Ionicons name="eye-outline" size={14} color="#ffffff" />
-                <Text style={styles.viewerText}>
-                  {item.viewers} watching
-                </Text>
-              </View>
-            </Pressable>
-          ))}
+          {recommendations.map((item) =>
+            recommendationType === "lives" ? (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Watch ${item.host}'s live video and comments`}
+                onPress={() => {
+                  setActiveVideo(null);
+                  videoCacheAnchorIndexRef.current = liveTrades.findIndex(
+                    (liveTrade) => liveTrade.id === item.id,
+                  );
+                  setSelectedTrade(item);
+                }}
+                style={[
+                  styles.featuredImage,
+                  {
+                    width: recommendationCardWidth,
+                    height: recommendationCardHeight,
+                  },
+                ]}
+              >
+                <Image
+                  source={item.thumbnail}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
+                <View style={styles.featuredShade} />
+                <Text style={styles.recommendationLiveBadge}>LIVE</Text>
+                <View style={styles.featuredViewerBadge}>
+                  <Ionicons name="eye-outline" size={14} color="#ffffff" />
+                  <Text style={styles.viewerText}>{item.viewers} watching</Text>
+                </View>
+              </Pressable>
+            ) : (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Browse ${item.name}`}
+                onPress={() => setActiveTab("Store")}
+                style={[
+                  styles.featuredImage,
+                  {
+                    width: recommendationCardWidth,
+                    height: recommendationCardHeight,
+                  },
+                ]}
+              >
+                <Image
+                  source={item.image}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
+                <View style={styles.featuredShade} />
+                <View style={styles.recommendationStoreText}>
+                  <Text style={styles.recommendationStoreName}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.recommendationStoreLocation}>
+                    {item.location}
+                  </Text>
+                </View>
+              </Pressable>
+            ),
+          )}
         </ScrollView>
 
         <View style={styles.pagination}>
@@ -486,153 +1015,101 @@ useEffect(() => {
     </>
   );
 
-  const renderTrendingVideos = () => (
-    <View style={styles.homeTrendingSection}>
-      <View style={styles.sectionHeading}>
-        <Text style={styles.sectionTitle}>Videos trending</Text>
-      </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.homeTrendingRow}
-      >
-        {[...liveTrades]
-          .sort((first, second) => second.viewers - first.viewers)
-          .slice(0, 4)
-          .map((trade) => (
-            <LiveCard
-              key={`trending-${trade.id}`}
-              trade={trade}
-              cardWidth={(viewportWidth - 44) / 2}
-              styles={styles}
-              isFavorite={favoriteTrades.has(trade.id)}
-              showCreatorActions
-              isFollowing={followedLiveTrades.has(trade.id)}
-              isSubscribed={subscribedLiveTrades.has(trade.id)}
-              isActive={
-                activeVideo?.type === "feed" && activeVideo.id === trade.id
-              }
-              onToggleFollow={() =>
-                setFollowedLiveTrades((current) => {
-                  const next = new Set(current);
-                  if (next.has(trade.id)) next.delete(trade.id);
-                  else next.add(trade.id);
-                  return next;
-                })
-              }
-              onSubscribe={() =>
-                setSubscribedLiveTrades((current) => new Set(current).add(trade.id))
-              }
-              onToggleFavorite={() =>
-                setFavoriteTrades((current) => {
-                  const next = new Set(current);
-                  if (next.has(trade.id)) next.delete(trade.id);
-                  else next.add(trade.id);
-                  return next;
-                })
-              }
-              onPress={() => {
-                setActiveVideo(null);
-                setSelectedTrade(trade);
-              }}
-            />
-          ))}
-      </ScrollView>
+  const homePostCardWidth = (viewportWidth - 44) / 2;
+  const clearViewerVideoCache = (target = null) => {
+    videoCacheTargetRef.current = target;
+    setSelectedHomePost(null);
+    setSelectedTrade(null);
+    setIsClearingVideoCache(true);
+  };
+  const openMessageConversation = (recipientId) => {
+    if (!recipientId || recipientId === session?.user?.id) return;
+    setSelectedPublicProfileModalId(null);
+    if (!session) {
+      clearViewerVideoCache();
+      setSelectedPublicProfileId(null);
+      setAuthMode("login");
+      setShowAuth(true);
+      return;
+    }
+
+    setSelectedHomePost(null);
+    setSelectedPostNavigation([]);
+    setSelectedTrade(null);
+    setSelectedPublicProfileId(null);
+    setSelectedMessageConversationId(recipientId);
+    setShowMessages(true);
+    setActiveTab("Chat");
+  };
+  const openPublicProfilePage = (profileId) => {
+    setSelectedPublicProfileModalId(null);
+    setSelectedPublicProfileId(profileId);
+  };
+  const renderHomePostCard = (post, likeCount, navigationPosts) => (
+    <HomePostCard
+      key={post.id}
+      post={post}
+      width={homePostCardWidth}
+      likeCount={likeCount}
+      onPress={() => {
+        setSelectedPostNavigation(navigationPosts);
+        videoCacheAnchorIndexRef.current = navigationPosts.findIndex(
+          (item) => item.id === post.id,
+        );
+        setSelectedHomePost(post);
+      }}
+      onOpenProfile={openPublicProfilePage}
+      onOpenProfileModal={setSelectedPublicProfileModalId}
+    />
+  );
+
+  const renderTrendingPosts = () => (
+    <View style={styles.homePostsSection}>
+      <Text style={styles.sectionTitle}>Trending</Text>
+      {trendingPostsError ? (
+        <Text style={styles.emptyText}>{trendingPostsError}</Text>
+      ) : trendingPostsLoading && !trendingPosts.length ? (
+        null
+      ) : trendingPosts.length ? (
+        <View style={styles.homePostsGrid}>
+          {trendingPosts.map((post) =>
+            renderHomePostCard(post, post.likeCount, trendingPosts),
+          )}
+        </View>
+      ) : (
+        <Text style={styles.emptyText}>No recent posts yet.</Text>
+      )}
     </View>
   );
 
-  const renderHomeProducts = () => (
-    <View style={styles.homeProductSection}>
-      <View style={styles.sectionHeading}>
-        <Text style={styles.sectionTitle}>Featured products</Text>
-      </View>
-      <View style={styles.homeProductGrid}>
-        {storeProducts.map((product) => (
-          <View
-            key={product.id}
-            style={[
-              styles.homeProductCard,
-              { width: (viewportWidth - 44) / 2 },
-            ]}
-          >
-            <View style={styles.homeProductImageFrame}>
-              <Image
-                source={product.image}
-                style={styles.homeProductImage}
-                resizeMode="cover"
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`View ${product.title}`}
-                onPress={() => setSelectedProduct(product)}
-                style={StyleSheet.absoluteFill}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${
-                  favoriteProducts.has(product.id) ? "Remove from" : "Add to"
-                } favorites: ${product.title}`}
-                accessibilityState={{
-                  selected: favoriteProducts.has(product.id),
-                }}
-                onPress={() =>
-                  setFavoriteProducts((current) => {
-                    const next = new Set(current);
-                    if (next.has(product.id)) next.delete(product.id);
-                    else next.add(product.id);
-                    return next;
-                  })
-                }
-                style={styles.homeProductFavoriteButton}
-              >
-                <Ionicons
-                  name={
-                    favoriteProducts.has(product.id)
-                      ? "heart"
-                      : "heart-outline"
-                  }
-                  size={19}
-                  color={favoriteProducts.has(product.id) ? "#e11d48" : "#f5f5f5"}
-                />
-              </Pressable>
-            </View>
-            <View style={styles.homeProductInfoRow}>
-              <View style={styles.homeProductInfo}>
-                <Text style={styles.homeProductTitle} numberOfLines={1}>
-                  {product.title}
-                </Text>
-                <Text style={styles.homeProductPrice}>
-                  ${product.price.toFixed(2)}
-                </Text>
-              </View>
-              <CreatorCardActions
-                creatorName={product.title}
-                isFollowing={followedProducts.has(product.id)}
-                isSubscribed={subscribedProducts.has(product.id)}
-                onToggleFollow={() =>
-                  setFollowedProducts((current) => {
-                    const next = new Set(current);
-                    if (next.has(product.id)) next.delete(product.id);
-                    else next.add(product.id);
-                    return next;
-                  })
-                }
-                onSubscribe={() =>
-                  setSubscribedProducts((current) => new Set(current).add(product.id))
-                }
-                styles={styles}
-              />
+  const renderPostsByCategory = () => (
+    <View style={styles.homePostsSection}>
+      <Text style={styles.sectionTitle}>Posts by category</Text>
+      {homePostsError ? (
+        <Text style={styles.emptyText}>{homePostsError}</Text>
+      ) : homePostsLoading && !homePosts.length ? (
+        null
+      ) : homePosts.length ? (
+        Object.entries(postsByCategory).map(([category, posts]) => (
+          <View key={category} style={styles.homePostCategory}>
+            <Text style={styles.homePostCategoryTitle}>{category}</Text>
+            <View style={styles.homePostsGrid}>
+              {posts.map((post) =>
+                renderHomePostCard(post, undefined, posts),
+              )}
             </View>
           </View>
-        ))}
-      </View>
+        ))
+      ) : (
+        <Text style={styles.emptyText}>No posts yet.</Text>
+      )}
     </View>
   );
 
   const renderHomeFooter = () => (
     <>
-      {renderTrendingVideos()}
-      {renderHomeProducts()}
+      {renderTrendingPosts()}
+      {renderPostsByCategory()}
     </>
   );
 
@@ -641,11 +1118,15 @@ useEffect(() => {
       data={liveTrades}
       extraData={{
         activeVideo,
+        homePosts,
+        trendingPosts,
+        homePostsLoading,
+        trendingPostsLoading,
+        homePostsError,
+        trendingPostsError,
         favoriteTrades,
         followedLiveTrades,
         subscribedLiveTrades,
-        followedProducts,
-        subscribedProducts,
       }}
       numColumns={2}
       columnWrapperStyle={styles.liveCardRow}
@@ -770,8 +1251,22 @@ const pickAvatar = async () => {
   }
 };
   const renderContent = () => {
+    if (activeTab === "Profile" && showNotifications) {
+      return (
+        <NotificationsScreen
+          userId={session?.user?.id}
+        />
+      );
+    }
+
     if (activeTab === "Profile" && showProfileAnalytics) {
-      return <AnalyticsScreen viewportWidth={viewportWidth} styles={styles} />;
+      return (
+        <AnalyticsScreen
+          userId={session?.user?.id}
+          viewportWidth={viewportWidth}
+          styles={styles}
+        />
+      );
     }
 
     if (activeTab === "Profile" && showAccountPreferences) {
@@ -923,7 +1418,6 @@ const pickAvatar = async () => {
 
     if (activeTab === "Search") {
       const searchQuery = search.trim();
-      const searchProducts = filteredSearchProducts;
       const productCardWidth = (viewportWidth - 26) / 2;
 
       return (
@@ -931,8 +1425,8 @@ const pickAvatar = async () => {
           <View style={styles.searchBar}>
             <Ionicons name="search" size={19} color="#71717a" />
             <TextInput
-              accessibilityLabel="Search products"
-              placeholder="Black hoodies"
+              accessibilityLabel="Search people, videos, and products"
+              placeholder="Search users, videos, and products..."
               placeholderTextColor="#a1a1aa"
               value={search}
               onChangeText={setSearch}
@@ -973,99 +1467,221 @@ const pickAvatar = async () => {
                   />
                 </Pressable>
               ))}
+              {searchHistory.length === 0 ? (
+                <Text style={styles.searchRecentEmpty}>
+                  Your searches will appear here.
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
-          <Text style={styles.searchSectionHeading}>
-            {searchQuery ? "Search results" : "Recently viewed"}
-          </Text>
-          {searchProducts.length ? (
-            <View style={styles.searchProductGrid}>
-              {searchProducts.map((product) => (
-                <View
-                  key={product.id}
-                  style={[
-                    styles.searchProductCard,
-                    { width: productCardWidth },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.searchProductImageFrame,
-                      { height: productCardWidth },
-                    ]}
+          {searchQuery ? (
+            <>
+          {searchIsFallback && searchQuery ? (
+            <View style={styles.searchFallback}>
+              <Text style={styles.searchFallbackMessage}>
+                {searchRelatedQueries.length
+                  ? "No exact matches. Try a related search:"
+                  : "No exact matches. Here are some recent videos:"}
+              </Text>
+              <View style={styles.searchSuggestionRow}>
+                {searchRelatedQueries.map((suggestion) => (
+                  <Pressable
+                    key={suggestion}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Search for ${suggestion}`}
+                    onPress={() => {
+                      setSearch(suggestion);
+                      recordSearch(suggestion);
+                    }}
+                    style={styles.searchSuggestion}
                   >
-                    <Image
-                      source={product.image}
-                      style={styles.searchProductImage}
-                      resizeMode="cover"
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${
-                        favoriteProducts.has(product.id)
-                          ? "Remove from"
-                          : "Add to"
-                      } favorites: ${product.title}`}
-                      accessibilityState={{
-                        selected: favoriteProducts.has(product.id),
-                      }}
-                      onPress={() =>
-                        setFavoriteProducts((current) => {
-                          const next = new Set(current);
-                          if (next.has(product.id)) next.delete(product.id);
-                          else next.add(product.id);
-                          return next;
-                        })
-                      }
-                      style={styles.searchFavoriteButton}
-                    >
-                      <Ionicons
-                        name={
-                          favoriteProducts.has(product.id)
-                            ? "heart"
-                            : "heart-outline"
-                        }
-                        size={18}
-                        color={
-                          favoriteProducts.has(product.id)
-                            ? "#ffffff"
-                            : "#a1a1aa"
-                        }
-                      />
-                    </Pressable>
-                  </View>
-                  <Text style={styles.searchMerchantName}>Vibes Marketplace</Text>
-                  <Text numberOfLines={1} style={styles.searchProductTitle}>
-                    {product.title}
-                  </Text>
-                  <View style={styles.searchRatingRow}>
-                    {[0, 1, 2, 3].map((star) => (
-                      <Ionicons
-                        key={star}
-                        name="star"
-                        size={12}
-                        color="#fbbf24"
-                      />
-                    ))}
-                    <Ionicons
-                      name="star-half"
-                      size={12}
-                      color="#fbbf24"
-                    />
-                    <Text style={styles.searchRatingText}>4.2 (12)</Text>
-                  </View>
-                  <Text style={styles.searchProductPrice}>
-                    ${product.price}
-                  </Text>
-                </View>
-              ))}
+                    <Text style={styles.searchSuggestionText}>{suggestion}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
+          ) : null}
+
+          {searchResultsLoading ? (
+            <ActivityIndicator
+              accessibilityLabel="Loading search results"
+              color="#71717a"
+              style={styles.searchLoading}
+            />
+          ) : searchResultsError ? (
+            <Text style={styles.emptyText}>{searchResultsError}</Text>
+          ) : searchResults.people.length
+            || searchResults.videos.length
+            || searchResults.products.length
+            || searchFeed.length ? (
+            <>
+              {searchResults.people.length ? (
+                <View style={styles.searchResultSection}>
+                  <Text style={styles.searchSectionHeading}>
+                    {searchIsFallback ? "Related users" : "Users"}
+                  </Text>
+                  {searchResults.people.map((person) => {
+                    const displayName =
+                      person.display_name || person.username || "Vibes member";
+                    return (
+                      <Pressable
+                        key={person.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${displayName}'s profile`}
+                        onPress={() => setSelectedPublicProfileModalId(person.id)}
+                        style={styles.searchUserRow}
+                      >
+                        {person.avatar_url ? (
+                          <Image
+                            source={{ uri: person.avatar_url }}
+                            style={styles.searchUserAvatar}
+                          />
+                        ) : (
+                          <View style={styles.searchUserAvatarFallback}>
+                            <Text style={styles.searchUserAvatarInitial}>
+                              {displayName?.[0]?.toUpperCase() || "V"}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.searchUserCopy}>
+                          <Text numberOfLines={1} style={styles.searchUserName}>
+                            {displayName}
+                          </Text>
+                          <Text numberOfLines={1} style={styles.searchUserHandle}>
+                            {person.username ? `@${person.username}` : "Vibes member"}
+                          </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color="#71717a" />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {searchResults.videos.length ? (
+                <View style={styles.searchResultSection}>
+                  <Text style={styles.searchSectionHeading}>
+                    {searchIsFallback ? "Related videos" : "Videos"}
+                  </Text>
+                  <View style={styles.searchVideoGrid}>
+                    {searchResults.videos.map((post) =>
+                      renderHomePostCard(post, undefined, searchResults.videos),
+                    )}
+                  </View>
+                </View>
+              ) : null}
+
+              {searchResults.products.length ? (
+                <View style={styles.searchResultSection}>
+                  <Text style={styles.searchSectionHeading}>
+                    {searchIsFallback ? "Related products" : "Products"}
+                  </Text>
+                  <View style={styles.searchProductGrid}>
+                    {searchResults.products.map((product) => (
+                      <View
+                        key={product.id}
+                        style={[
+                          styles.searchProductCard,
+                          { width: productCardWidth },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.searchProductImageFrame,
+                            { height: productCardWidth },
+                          ]}
+                        >
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${product.title}`}
+                            onPress={() => setSelectedProduct(product)}
+                            style={StyleSheet.absoluteFill}
+                          >
+                            {product.image ? (
+                              <Image
+                                source={product.image}
+                                style={styles.searchProductImage}
+                                resizeMode="cover"
+                              />
+                            ) : null}
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`${
+                              favoriteProducts.has(product.id)
+                                ? "Remove from"
+                                : "Add to"
+                            } favorites: ${product.title}`}
+                            accessibilityState={{
+                              selected: favoriteProducts.has(product.id),
+                            }}
+                            onPress={() =>
+                              setFavoriteProducts((current) => {
+                                const next = new Set(current);
+                                if (next.has(product.id)) next.delete(product.id);
+                                else next.add(product.id);
+                                return next;
+                              })
+                            }
+                            style={styles.searchFavoriteButton}
+                          >
+                            <Ionicons
+                              name={
+                                favoriteProducts.has(product.id)
+                                  ? "heart"
+                                  : "heart-outline"
+                              }
+                              size={18}
+                              color={
+                                favoriteProducts.has(product.id)
+                                  ? "#ffffff"
+                                  : "#a1a1aa"
+                              }
+                            />
+                          </Pressable>
+                        </View>
+                        <Text numberOfLines={1} style={styles.searchMerchantName}>
+                          {product.category || "Product"}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`View ${product.title}`}
+                          onPress={() => setSelectedProduct(product)}
+                        >
+                          <Text numberOfLines={1} style={styles.searchProductTitle}>
+                            {product.title}
+                          </Text>
+                        </Pressable>
+                        <Text style={styles.searchProductPrice}>
+                          ${product.price}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {searchFeed.length ? (
+                <View style={styles.searchResultSection}>
+                  <Text style={styles.searchSectionHeading}>Recommended feed</Text>
+                  <View style={styles.searchVideoGrid}>
+                    {searchFeed.map((post) =>
+                      renderHomePostCard(post, undefined, searchFeed),
+                    )}
+                  </View>
+                </View>
+              ) : null}
+            </>
           ) : (
             <Text style={styles.emptyText}>
-              No products match your search.
+              {searchIsFallback
+                ? "No related results are available yet."
+                : "No people, videos, or products match your search."}
             </Text>
           )}
+            </>
+          ) : null}
           </ScrollView>
         </View>
       );
@@ -1250,14 +1866,55 @@ const pickAvatar = async () => {
       );
     }
 
-    const videoProfileItems = liveTrades.map((item) => ({
-      type: "video",
-      item,
-    }));
-    const productProfileItems = storeProducts.map((item) => ({
-      type: "product",
-      item,
-    }));
+    const videoProfileItems = profilePosts
+      .filter((post) => post.media_type === "video")
+      .map((post) => {
+        const linkedProduct = profileProducts.find(
+          (product) => product.post_id === post.id,
+        );
+        const productImageUrl =
+          linkedProduct?.image_url ||
+          post.cover_url ||
+          post.image_urls?.[0] ||
+          null;
+        const product = linkedProduct
+          ? {
+              ...linkedProduct,
+              price: Number(linkedProduct.price || 0),
+              image: productImageUrl ? { uri: productImageUrl } : null,
+            }
+          : null;
+
+        return {
+          type: "video",
+          item: {
+            id: post.id,
+            post: {
+              ...post,
+              owner: {
+                id: session?.user?.id,
+                display_name: `${firstName} ${lastName}`.trim(),
+                username: profile?.username,
+                avatar_url: profile?.avatar_url,
+              },
+              products: product ? [product] : [],
+            },
+          },
+        };
+      });
+    const productProfileItems = profileProducts.map((product) => {
+      const post = profilePosts.find((item) => item.id === product.post_id);
+      const imageUrl =
+        product.image_url || post?.cover_url || post?.image_urls?.[0] || null;
+      return {
+        type: "product",
+        item: {
+          ...product,
+          price: Number(product.price || 0),
+          image: imageUrl ? { uri: imageUrl } : null,
+        },
+      };
+    });
     const likedProfileItems = [
       ...videoProfileItems.filter(({ item }) => favoriteTrades.has(item.id)),
       ...productProfileItems.filter(({ item }) => favoriteProducts.has(item.id)),
@@ -1268,6 +1925,9 @@ const pickAvatar = async () => {
         : profileContentTab === "store"
           ? productProfileItems
           : likedProfileItems;
+    const profileVideoNavigation = profileCardItems
+      .filter(({ type }) => type === "video")
+      .map(({ item }) => item.post);
     const profileCardWidth = (viewportWidth - 18) / 2;
 
     return (
@@ -1276,7 +1936,9 @@ const pickAvatar = async () => {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="View profile photo"
+            accessibilityState={{ disabled: !session }}
             onPress={() => setShowProfilePhoto(true)}
+            disabled={!session}
             style={styles.profileAvatar}
           >
             {profile?.avatar_url ? (
@@ -1339,103 +2001,216 @@ const pickAvatar = async () => {
             })}
           </View>
         </View>
-        <View style={styles.profileContentGrid}>
-          {profileCardItems.length ? (
-            profileCardItems.map(({ type, item }) =>
-              type === "video" ? (
-                <LiveCard
-                  key={`video-${item.id}`}
-                  trade={item}
-                  cardWidth={profileCardWidth}
-                  styles={styles}
-                  isFavorite={favoriteTrades.has(item.id)}
-                  isActive={
-                    activeVideo?.type === "feed" && activeVideo.id === item.id
-                  }
-                  onToggleFavorite={() =>
-                    setFavoriteTrades((current) => {
-                      const next = new Set(current);
-                      if (next.has(item.id)) next.delete(item.id);
-                      else next.add(item.id);
-                      return next;
-                    })
-                  }
-                  onPress={() => {
-                    setActiveVideo(null);
-                    setSelectedTrade(item);
-                  }}
-                />
-              ) : (
-                <View
-                  key={`product-${item.id}`}
-                  style={[
-                    styles.homeProductCard,
-                    { width: profileCardWidth },
-                  ]}
-                >
-                  <View style={styles.homeProductImageFrame}>
-                    <Image
-                      source={item.image}
-                      style={styles.homeProductImage}
-                      resizeMode="cover"
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`View ${item.title}`}
-                      onPress={() => setSelectedProduct(item)}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${
-                        favoriteProducts.has(item.id)
-                          ? "Remove from"
-                          : "Add to"
-                      } favorites: ${item.title}`}
-                      accessibilityState={{
-                        selected: favoriteProducts.has(item.id),
-                      }}
-                      onPress={() =>
-                        setFavoriteProducts((current) => {
-                          const next = new Set(current);
-                          if (next.has(item.id)) next.delete(item.id);
-                          else next.add(item.id);
-                          return next;
-                        })
-                      }
-                      style={styles.homeProductFavoriteButton}
-                    >
-                      <Ionicons
-                        name={
-                          favoriteProducts.has(item.id)
-                            ? "heart"
-                            : "heart-outline"
-                        }
-                        size={19}
-                        color={
-                          favoriteProducts.has(item.id) ? "#e11d48" : "#f5f5f5"
-                        }
+        {session ? (
+          <View style={styles.profileContentGrid}>
+            {profileContentError ? (
+              <Text style={styles.profileContentEmpty}>{profileContentError}</Text>
+            ) : profileContentLoading && !profileCardItems.length ? (
+              <Text style={styles.profileContentEmpty}>Loading your content...</Text>
+            ) : profileCardItems.length ? (
+              profileCardItems.map(({ type, item }) =>
+                type === "video" ? (
+                  <HomePostCard
+                    key={`video-${item.id}`}
+                    post={item.post}
+                    width={profileCardWidth}
+                    isFavorite={favoriteTrades.has(item.id)}
+                    onToggleFavorite={() =>
+                      setFavoriteTrades((current) => {
+                        const next = new Set(current);
+                        if (next.has(item.id)) next.delete(item.id);
+                        else next.add(item.id);
+                        return next;
+                      })
+                    }
+                    onPress={() => {
+                      setActiveVideo(null);
+                      setSelectedTrade(null);
+                      setSelectedProduct(null);
+                      setSelectedPostNavigation(profileVideoNavigation);
+                      videoCacheAnchorIndexRef.current =
+                        profileVideoNavigation.findIndex(
+                          (post) => post.id === item.id,
+                        );
+                      setSelectedHomePost(item.post);
+                    }}
+                    onOpenProfile={openPublicProfilePage}
+                    onOpenProfileModal={setSelectedPublicProfileModalId}
+                  />
+                ) : (
+                  <View
+                    key={`product-${item.id}`}
+                    style={[
+                      styles.homeProductCard,
+                      { width: profileCardWidth },
+                    ]}
+                  >
+                    <View style={styles.homeProductImageFrame}>
+                      {item.image ? (
+                        <Image
+                          source={item.image}
+                          style={styles.homeProductImage}
+                          resizeMode="cover"
+                        />
+                      ) : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${item.title}`}
+                        onPress={() => setSelectedProduct(item)}
+                        style={StyleSheet.absoluteFill}
                       />
-                    </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${
+                          favoriteProducts.has(item.id)
+                            ? "Remove from"
+                            : "Add to"
+                        } favorites: ${item.title}`}
+                        accessibilityState={{
+                          selected: favoriteProducts.has(item.id),
+                        }}
+                        onPress={() =>
+                          setFavoriteProducts((current) => {
+                            const next = new Set(current);
+                            if (next.has(item.id)) next.delete(item.id);
+                            else next.add(item.id);
+                            return next;
+                          })
+                        }
+                        style={styles.homeProductFavoriteButton}
+                      >
+                        <Ionicons
+                          name={
+                            favoriteProducts.has(item.id)
+                              ? "heart"
+                              : "heart-outline"
+                          }
+                          size={19}
+                          color={
+                            favoriteProducts.has(item.id) ? "#e11d48" : "#f5f5f5"
+                          }
+                        />
+                      </Pressable>
+                    </View>
+                    <Text style={styles.homeProductTitle} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.homeProductPrice}>
+                      ${item.price.toFixed(2)}
+                    </Text>
                   </View>
-                  <Text style={styles.homeProductTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.homeProductPrice}>
-                    ${item.price.toFixed(2)}
-                  </Text>
-                </View>
-              ),
-            )
-          ) : (
-            <Text style={styles.profileContentEmpty}>
-              No liked content yet.
-            </Text>
-          )}
-        </View>
+                ),
+              )
+            ) : (
+              <Text style={styles.profileContentEmpty}>
+                {profileContentTab === "videos"
+                  ? "You haven't uploaded any videos yet."
+                  : profileContentTab === "store"
+                    ? "You haven't added any products yet."
+                    : "No liked content yet."}
+              </Text>
+            )}
+          </View>
+        ) : (
+          <View style={styles.profileLoginPrompt}>
+            <Text style={styles.profileLoginMessage}>To view your{"\n"}profile</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log in to view your profile"
+              onPress={() => {
+                setAuthMode("login");
+                setShowAuth(true);
+              }}
+              style={styles.profileLoginButton}
+            >
+              <Text style={styles.profileLoginButtonText}>login</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     );
   };
+
+  if (isClearingVideoCache) {
+    return (
+      <View style={styles.splashScreen}>
+        <StatusBar barStyle="light-content" backgroundColor="#000000" />
+        <ActivityIndicator size="large" color={BRAND_COLOR} />
+      </View>
+    );
+  }
+
+  if (selectedHomePost) {
+    const linkedProduct = Array.isArray(selectedHomePost.products)
+      ? selectedHomePost.products[0]
+      : selectedHomePost.products;
+    const productImage =
+      linkedProduct?.image_url ||
+      selectedHomePost.cover_url ||
+      selectedHomePost.image_urls?.[0];
+    const postProduct = linkedProduct
+      ? {
+          ...linkedProduct,
+          price: Number(linkedProduct.price || 0),
+          image: productImage ? { uri: productImage } : null,
+        }
+      : null;
+    const creatorName =
+      selectedHomePost.owner?.display_name ||
+      selectedHomePost.owner?.username ||
+      "Vibes member";
+
+    return (
+      <LiveTradeScreen
+        key={`post-${selectedHomePost.id}`}
+        post={selectedHomePost}
+        trade={{
+          id: selectedHomePost.id,
+          host: creatorName,
+          title: selectedHomePost.caption || "Post",
+          language: selectedHomePost.category || "Post",
+          viewers: selectedHomePost.viewers || 0,
+          video:
+            selectedHomePost.media_type === "video"
+              ? selectedHomePost.video_url
+              : null,
+        }}
+        product={postProduct}
+        onClose={() => {
+          clearViewerVideoCache();
+        }}
+        onPurchase={(item) => {
+          clearViewerVideoCache();
+          setSelectedProduct(item);
+        }}
+        onNavigateTrade={(direction) => {
+          const currentIndex = selectedPostNavigation.findIndex(
+            (item) => item.id === selectedHomePost.id,
+          );
+          const nextIndex = currentIndex + direction;
+          const nextPost = selectedPostNavigation[nextIndex];
+          if (!nextPost) return;
+
+          if (Math.abs(nextIndex - videoCacheAnchorIndexRef.current) >= 5) {
+            videoCacheAnchorIndexRef.current = nextIndex;
+            clearViewerVideoCache({ type: "post", item: nextPost });
+          } else {
+            setSelectedHomePost(nextPost);
+          }
+        }}
+        insets={insets}
+        styles={styles}
+        isAuthenticated={Boolean(session)}
+        currentUserId={session?.user?.id}
+        onMessage={openMessageConversation}
+        onRequestLogin={() => {
+          clearViewerVideoCache();
+          setAuthMode("login");
+          setShowAuth(true);
+        }}
+      />
+    );
+  }
 
   if (selectedProduct) {
     return (
@@ -1458,31 +2233,46 @@ const pickAvatar = async () => {
   }
 
   if (selectedTrade) {
-    const product = storeProducts.find(
-      (item) => item.id === selectedTrade.productId,
-    );
+    const product = selectedTrade.isProfilePost
+      ? selectedTrade.product
+      : storeProducts.find((item) => item.id === selectedTrade.productId);
     return (
       <LiveTradeScreen
         key={selectedTrade.id}
         trade={selectedTrade}
         product={product}
-        onClose={() => setSelectedTrade(null)}
+        onClose={() => clearViewerVideoCache()}
         onPurchase={(item) => {
-          setSelectedTrade(null);
+          clearViewerVideoCache();
           setSelectedProduct(item);
         }}
         onNavigateTrade={(direction) => {
+          if (selectedTrade.isProfilePost) return;
           const currentIndex = liveTrades.findIndex(
             (item) => item.id === selectedTrade.id,
           );
-          const nextTrade = liveTrades[currentIndex + direction];
+          const nextIndex = currentIndex + direction;
+          const nextTrade = liveTrades[nextIndex];
           if (nextTrade) {
             setActiveVideo(null);
-            setSelectedTrade(nextTrade);
+            if (Math.abs(nextIndex - videoCacheAnchorIndexRef.current) >= 5) {
+              videoCacheAnchorIndexRef.current = nextIndex;
+              clearViewerVideoCache({ type: "trade", item: nextTrade });
+            } else {
+              setSelectedTrade(nextTrade);
+            }
           }
         }}
         insets={insets}
         styles={styles}
+        isAuthenticated={Boolean(session)}
+        currentUserId={session?.user?.id}
+        onMessage={openMessageConversation}
+        onRequestLogin={() => {
+          clearViewerVideoCache();
+          setAuthMode("login");
+          setShowAuth(true);
+        }}
       />
     );
   }
@@ -1583,28 +2373,61 @@ const pickAvatar = async () => {
     );
   }
 
-  if (showAuth) {
-    if (authMode === "reset") {
-      return (
-        <PasswordResetScreen
-          initialEmail={authEmail}
-          onBackToLogin={() => setAuthMode("login")}
-          styles={styles}
-        />
-      );
-    }
-
+  if (selectedPublicProfileId) {
     return (
-      <AuthScreen
-        mode={authMode}
-        initialEmail={authEmail}
-        onModeChange={setAuthMode}
-        styles={styles}
-        onForgotPassword={(email) => {
-          setAuthEmail(email);
-          setAuthMode("reset");
-        }}
-      />
+      <>
+        <PublicProfileScreen
+          profileId={selectedPublicProfileId}
+          currentUserId={session?.user?.id}
+          onBack={() => setSelectedPublicProfileId(null)}
+          onMessage={openMessageConversation}
+          onRequestLogin={() => {
+            setSelectedPublicProfileId(null);
+            setSelectedPublicProfileModalId(null);
+            setAuthMode("login");
+            setShowAuth(true);
+          }}
+          onOpenProfile={openPublicProfilePage}
+          onOpenProfileModal={setSelectedPublicProfileModalId}
+          onOpenPost={(post, navigationPosts) => {
+            setSelectedPublicProfileModalId(null);
+            setSelectedPostNavigation(navigationPosts);
+            videoCacheAnchorIndexRef.current = navigationPosts.findIndex(
+              (item) => item.id === post.id,
+            );
+            setSelectedHomePost(post);
+          }}
+          onOpenProduct={(product) => {
+            setSelectedPublicProfileModalId(null);
+            setSelectedProduct(product);
+          }}
+        />
+        <PublicProfileModal
+          profileId={selectedPublicProfileModalId}
+          currentUserId={session?.user?.id}
+          onClose={() => setSelectedPublicProfileModalId(null)}
+          onMessage={openMessageConversation}
+          onRequestLogin={() => {
+            setSelectedPublicProfileModalId(null);
+            setAuthMode("login");
+            setShowAuth(true);
+          }}
+          onOpenProfile={openPublicProfilePage}
+          onOpenProfileModal={setSelectedPublicProfileModalId}
+          onOpenPost={(post, navigationPosts) => {
+            setSelectedPublicProfileModalId(null);
+            setSelectedPostNavigation(navigationPosts);
+            videoCacheAnchorIndexRef.current = navigationPosts.findIndex(
+              (item) => item.id === post.id,
+            );
+            setSelectedHomePost(post);
+          }}
+          onOpenProduct={(product) => {
+            setSelectedPublicProfileModalId(null);
+            setSelectedProduct(product);
+          }}
+        />
+      </>
     );
   }
 
@@ -1636,16 +2459,26 @@ const pickAvatar = async () => {
               showAccountPreferences &&
                 !showProfileAnalytics &&
                 styles.profileSettingsTopBar,
-              showProfileAnalytics && styles.analyticsTopBar,
+              (showProfileAnalytics || showNotifications) &&
+                styles.analyticsTopBar,
             ]}
           >
-            {showProfileSettings || showProfileAnalytics || showAccountPreferences ? (
+            {showProfileSettings ||
+            showProfileAnalytics ||
+            showAccountPreferences ||
+            showNotifications ? (
               <>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Back to profile"
+                  accessibilityLabel={
+                    showNotifications
+                      ? "Back to settings"
+                      : "Back to profile"
+                  }
                   onPress={() => {
-                    if (showProfileAnalytics) {
+                    if (showNotifications) {
+                      setShowNotifications(false);
+                    } else if (showProfileAnalytics) {
                       setShowProfileAnalytics(false);
                     } else if (showAccountPreferences) {
                       setShowAccountPreferences(false);
@@ -1655,7 +2488,8 @@ const pickAvatar = async () => {
                   }}
                   style={[
                     styles.profileBackButton,
-                    showProfileAnalytics && styles.analyticsBackButton,
+                    (showProfileAnalytics || showNotifications) &&
+                      styles.analyticsBackButton,
                   ]}
                 >
                   <Ionicons
@@ -1667,10 +2501,13 @@ const pickAvatar = async () => {
                 <Text
                   style={[
                     styles.profileSettingsTitle,
-                    showProfileAnalytics && styles.analyticsTopBarTitle,
+                    (showProfileAnalytics || showNotifications) &&
+                      styles.analyticsTopBarTitle,
                   ]}
                 >
-                  {showProfileAnalytics
+                  {showNotifications
+                    ? "Notifications"
+                    : showProfileAnalytics
                     ? "Analytics"
                     : showAccountPreferences
                       ? "Settings"
@@ -1681,7 +2518,7 @@ const pickAvatar = async () => {
             ) : (
               <>
                 <Text style={styles.topBarTitle}>{activeTab}</Text>
-                {activeTab === "Profile" ? (
+                {activeTab === "Profile" && session ? (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Profile options"
@@ -1733,7 +2570,9 @@ const pickAvatar = async () => {
               styles.scrollContent,
               {
                 paddingBottom:
-                  showProfileSettings || showProfileAnalytics
+                  showProfileSettings ||
+                  showProfileAnalytics ||
+                  showNotifications
                     ? 24 + insets.bottom
                     : 92 + insets.bottom,
               },
@@ -1747,6 +2586,7 @@ const pickAvatar = async () => {
 
         {!showProfileSettings &&
         !showProfileAnalytics &&
+        !showNotifications &&
         !(showMessages && selectedMessageConversationId) ? (
           <View
             style={[
@@ -1806,6 +2646,7 @@ const pickAvatar = async () => {
         {isCreateSheetVisible ? (
           <CreateActionSheet
             onClose={() => setIsCreateSheetVisible(false)}
+            onPostCreated={refreshAfterPostCreated}
             insets={insets}
             styles={styles}
           />
@@ -2035,9 +2876,16 @@ const pickAvatar = async () => {
                     onPress={() => setAdPreference(option.id)}
                     style={styles.adPreferenceOption}
                   >
-                    <Text style={styles.adPreferenceOptionLabel}>
-                      {option.label}
-                    </Text>
+                    <View style={styles.adPreferenceOptionCopy}>
+                      <Text style={styles.adPreferenceOptionLabel}>
+                        {option.label}
+                      </Text>
+                      {option.detail ? (
+                        <Text style={styles.adPreferenceOptionDetail}>
+                          {option.detail}
+                        </Text>
+                      ) : null}
+                    </View>
                     <Ionicons
                       name={isSelected ? "checkmark-circle" : "ellipse-outline"}
                       size={22}
@@ -2057,6 +2905,92 @@ const pickAvatar = async () => {
           </View>
         </Modal>
       </SafeAreaView>
+      <PublicProfileModal
+        profileId={selectedPublicProfileModalId}
+        currentUserId={session?.user?.id}
+        onClose={() => setSelectedPublicProfileModalId(null)}
+        onMessage={openMessageConversation}
+        onRequestLogin={() => {
+          setSelectedPublicProfileModalId(null);
+          setAuthMode("login");
+          setShowAuth(true);
+        }}
+        onOpenProfile={openPublicProfilePage}
+        onOpenProfileModal={setSelectedPublicProfileModalId}
+        onOpenPost={(post, navigationPosts) => {
+          setSelectedPublicProfileModalId(null);
+          setSelectedPostNavigation(navigationPosts);
+          videoCacheAnchorIndexRef.current = navigationPosts.findIndex(
+            (item) => item.id === post.id,
+          );
+          setSelectedHomePost(post);
+        }}
+        onOpenProduct={(product) => {
+          setSelectedPublicProfileModalId(null);
+          setSelectedProduct(product);
+        }}
+      />
+      {activeTab === "Home" && (homePostsLoading || trendingPostsLoading) ? (
+        <View
+          pointerEvents="none"
+          style={styles.homeLoadingOverlay}
+        >
+          <ActivityIndicator size="large" color={BRAND_COLOR} />
+          <Text style={styles.homeLoadingLabel}>Loading videos...</Text>
+        </View>
+      ) : null}
+      <Modal
+        visible={showAuth}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closeAuthModal}
+      >
+        <View style={styles.authModalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close authentication"
+            onPress={closeAuthModal}
+            style={StyleSheet.absoluteFill}
+          />
+          <Animated.View
+            style={[
+              styles.authModalCard,
+              {
+                width: Math.min(viewportWidth, 520),
+                height: authSheetHeight,
+                transform: [{ translateY: authSheetTranslateY }],
+              },
+            ]}
+          >
+            <View
+              style={styles.authModalDragArea}
+              hitSlop={{ top: 8, bottom: 8, left: 80, right: 80 }}
+              {...authSheetPanResponder.panHandlers}
+            >
+              <View style={styles.authModalHandle} />
+            </View>
+            {authMode === "reset" ? (
+              <PasswordResetScreen
+                initialEmail={authEmail}
+                onBackToLogin={() => setAuthMode("login")}
+                styles={styles}
+              />
+            ) : (
+              <AuthScreen
+                mode={authMode}
+                initialEmail={authEmail}
+                onModeChange={setAuthMode}
+                styles={styles}
+                onForgotPassword={(email) => {
+                  setAuthEmail(email);
+                  setAuthMode("reset");
+                }}
+              />
+            )}
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -2066,6 +3000,44 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     backgroundColor: "#000000",
+  },
+  homeLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    zIndex: 50,
+  },
+  homeLoadingLabel: {
+    color: "#f5f5f5",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  authModalOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0, 0, 0, 0.62)",
+  },
+  authModalCard: {
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#292929",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: "#000000",
+    elevation: 18,
+  },
+  authModalDragArea: {
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  authModalHandle: {
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#52525b",
   },
   authSafeArea: {
     flex: 1,
@@ -2077,9 +3049,45 @@ const styles = StyleSheet.create({
   authContent: {
     flexGrow: 1,
     paddingHorizontal: 22,
-    paddingTop: 12,
+    paddingTop: 16,
     paddingBottom: 22,
     backgroundColor: "#000000",
+  },
+  authHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  authHeaderTitle: {
+    flexShrink: 1,
+    marginTop: 0,
+    fontSize: 20,
+  },
+  authModeSwitch: {
+    flexDirection: "row",
+    padding: 3,
+    borderRadius: 20,
+    backgroundColor: "#1a1a1a",
+  },
+  authModeButton: {
+    minHeight: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 17,
+  },
+  authModeButtonSelected: {
+    backgroundColor: "#ffffff",
+  },
+  authModeButtonText: {
+    color: "#a1a1aa",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  authModeButtonTextSelected: {
+    color: "#000000",
   },
   authBackButton: {
     width: 44,
@@ -2125,8 +3133,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: .5,
-    borderColor: "#333333",
     borderRadius: 10,
     backgroundColor: "#111111",
     shadowColor: "#000000",
@@ -2448,6 +3454,52 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
+  recommendationHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 14,
+    paddingHorizontal: 16,
+  },
+  recommendationTypeSwitch: {
+    flexDirection: "row",
+    gap: 3,
+    padding: 3,
+    borderRadius: 18,
+    backgroundColor: "#222222",
+  },
+  recommendationTypeButton: {
+    minHeight: 30,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 15,
+  },
+  recommendationTypeButtonSelected: {
+    backgroundColor: "#ffffff",
+  },
+  recommendationTypeText: {
+    color: "#a1a1aa",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  recommendationTypeTextSelected: {
+    color: "#000000",
+  },
+  recommendationStoreText: {
+    marginTop: "auto",
+    zIndex: 1,
+  },
+  recommendationStoreName: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  recommendationStoreLocation: {
+    marginTop: 3,
+    color: "#f4f4f5",
+    fontSize: 11,
+  },
   featuredImage: {
     overflow: "hidden",
     borderRadius: 16,
@@ -2620,86 +3672,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  creatorSubscriptionOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  creatorSubscriptionDialog: {
-    width: "100%",
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 28,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: "#111111",
-  },
-  creatorSubscriptionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 18,
-  },
-  creatorSubscriptionTitle: {
-    color: "#f5f5f5",
-    fontSize: 20,
-    fontWeight: "700",
-  },
-  creatorSubscriptionSubtitle: {
-    marginTop: 4,
-    color: "#a1a1aa",
-    fontSize: 13,
-  },
-  creatorSubscriptionCloseButton: {
-    width: 38,
-    height: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 19,
-    backgroundColor: "#222222",
-  },
-  creatorSubscriptionOptions: {
-    gap: 10,
-  },
-  creatorSubscriptionOption: {
-    minHeight: 68,
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: "#333333",
-    borderRadius: 14,
-    backgroundColor: "#171717",
-  },
-  creatorSubscriptionOptionSelected: {
-    borderColor: BRAND_COLOR,
-    backgroundColor: "#222222",
-  },
-  creatorSubscriptionOptionName: {
-    color: "#f5f5f5",
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  creatorSubscriptionOptionPrice: {
-    marginTop: 3,
-    color: "#d4d4d8",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  creatorSubscriptionConfirmButton: {
-    minHeight: 50,
-    marginTop: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 14,
-    backgroundColor: BRAND_COLOR,
-  },
-  creatorSubscriptionConfirmText: {
-    color: "#000000",
-    fontSize: 15,
-    fontWeight: "700",
-  },
   adPreferencesOverlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -2803,9 +3775,17 @@ const styles = StyleSheet.create({
     borderBottomColor: "#333333",
   },
   adPreferenceOptionLabel: {
-    flex: 1,
     color: "#e4e4e7",
     fontSize: 14,
+  },
+  adPreferenceOptionCopy: {
+    flex: 1,
+    gap: 3,
+    paddingVertical: 10,
+  },
+  adPreferenceOptionDetail: {
+    color: "#a1a1aa",
+    fontSize: 12,
   },
   adPreferencesDoneButton: {
     minHeight: 52,
@@ -3086,11 +4066,90 @@ const styles = StyleSheet.create({
     color: "#f5f5f5",
     fontSize: 13,
   },
+  searchRecentEmpty: {
+    paddingVertical: 8,
+    color: "#71717a",
+    fontSize: 12,
+  },
+  searchLoading: {
+    paddingVertical: 24,
+  },
+  searchFallback: {
+    marginBottom: 20,
+  },
+  searchFallbackMessage: {
+    marginBottom: 10,
+    color: "#d4d4d8",
+    fontSize: 13,
+  },
+  searchSuggestionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  searchSuggestion: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: "#27272a",
+  },
+  searchSuggestionText: {
+    color: "#f4f4f5",
+    fontSize: 12,
+  },
   searchSectionHeading: {
     marginBottom: 12,
     color: "#f5f5f5",
     fontSize: 16,
     fontWeight: "700",
+  },
+  searchResultSection: {
+    marginBottom: 24,
+  },
+  searchUserRow: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingVertical: 7,
+  },
+  searchUserAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "#27272a",
+  },
+  searchUserAvatarFallback: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 21,
+    backgroundColor: "#3f3f46",
+  },
+  searchUserAvatarInitial: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  searchUserCopy: {
+    flex: 1,
+  },
+  searchUserName: {
+    color: "#f5f5f5",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  searchUserHandle: {
+    marginTop: 2,
+    color: "#a1a1aa",
+    fontSize: 12,
+  },
+  searchVideoGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 12,
   },
   searchProductGrid: {
     flexDirection: "row",
@@ -3131,17 +4190,6 @@ const styles = StyleSheet.create({
     marginTop: 1,
     color: "#f5f5f5",
     fontSize: 12,
-  },
-  searchRatingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 1,
-    marginTop: 2,
-  },
-  searchRatingText: {
-    marginLeft: 3,
-    color: "#a1a1aa",
-    fontSize: 10,
   },
   searchProductPrice: {
     marginTop: 1,
@@ -3250,26 +4298,27 @@ const styles = StyleSheet.create({
   storeFilterChipTextActive: {
     color: "#000000",
   },
-  homeTrendingSection: {
-    width: "100%",
-    paddingTop: 28,
-    paddingBottom: 8,
-  },
-  homeTrendingRow: {
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 16,
-  },
-  homeProductSection: {
+  homePostsSection: {
     width: "100%",
     paddingTop: 28,
     paddingBottom: 20,
   },
-  homeProductGrid: {
+  homePostsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 16,
+  },
+  homePostCategory: {
+    marginTop: 18,
+  },
+  homePostCategoryTitle: {
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    color: "#f4f4f5",
+    fontSize: 17,
+    fontWeight: "600",
   },
   homeProductCard: {
     marginBottom: 16,
@@ -3550,15 +4599,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#000000",
   },
   analyticsMetricsRow: {
-    flexDirection: "row",
+    flexDirection: "column",
     gap: 10,
   },
   analyticsMetricCard: {
-    flex: 1,
     minWidth: 0,
-    minHeight: 112,
-    padding: 12,
+    minHeight: 116,
+    padding: 16,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#27272a",
     backgroundColor: "#111111",
   },
   analyticsMetricHeading: {
@@ -3567,41 +4617,46 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   analyticsMetricIcon: {
-    width: 22,
-    height: 22,
+    width: 28,
+    height: 28,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 6,
+    borderRadius: 8,
   },
   analyticsEngagementIcon: {
-    backgroundColor: "#102a20",
+    backgroundColor: "#2b211c",
   },
   analyticsFollowersIcon: {
-    backgroundColor: "#2a2410",
+    backgroundColor: "#1d2735",
+  },
+  analyticsPostsIcon: {
+    backgroundColor: "#2b281a",
   },
   analyticsMetricLabel: {
     color: "#d4d4d8",
     fontSize: 12,
-    fontWeight: "500",
-  },
-  analyticsMetricValueRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 7,
-    marginTop: 10,
+    fontWeight: "600",
+    flex: 1,
   },
   analyticsMetricValue: {
     color: "#f5f5f5",
-    fontSize: 21,
-    fontWeight: "500",
+    fontSize: 25,
+    fontWeight: "600",
+    marginTop: 12,
   },
   analyticsMetricChange: {
     color: "#168a4c",
     fontSize: 11,
     fontWeight: "600",
   },
+  analyticsMetricCaptionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 8,
+  },
   analyticsMetricCaption: {
-    marginTop: 3,
     color: "#a1a1aa",
     fontSize: 10,
   },
@@ -3609,23 +4664,89 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#27272a",
     backgroundColor: "#111111",
+  },
+  analyticsChartHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    position: "relative",
+    zIndex: 2,
   },
   analyticsChartTitle: {
     color: "#f5f5f5",
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "600",
+    flex: 1,
   },
-  analyticsChartSummary: {
+  analyticsPeriodWrap: {
+    position: "relative",
+    zIndex: 3,
+  },
+  analyticsPeriodButton: {
+    height: 32,
     flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-    marginTop: 8,
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#3f3f46",
+    borderRadius: 8,
+    backgroundColor: "#111111",
   },
-  analyticsChartValue: {
-    color: "#f5f5f5",
-    fontSize: 23,
+  analyticsPeriodText: {
+    color: "#d4d4d8",
+    fontSize: 11,
     fontWeight: "500",
+  },
+  analyticsPeriodMenu: {
+    position: "absolute",
+    top: 36,
+    right: 0,
+    minWidth: 116,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: "#3f3f46",
+    borderRadius: 9,
+    backgroundColor: "#18181b",
+    zIndex: 5,
+    elevation: 5,
+  },
+  analyticsPeriodOption: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 9,
+    borderRadius: 6,
+  },
+  analyticsPeriodOptionText: {
+    color: "#e4e4e7",
+    fontSize: 11,
+  },
+  analyticsLegend: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 14,
+  },
+  analyticsLegendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  analyticsLegendDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  analyticsLegendText: {
+    color: "#a1a1aa",
+    fontSize: 9,
   },
   analyticsChart: {
     flexDirection: "row",
@@ -3651,15 +4772,10 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: "#333333",
   },
-  analyticsAreaSegment: {
-    position: "absolute",
-    backgroundColor: "rgba(33,140,88,0.10)",
-  },
   analyticsLineSegment: {
     position: "absolute",
     height: 2,
     borderRadius: 1,
-    backgroundColor: "#218c58",
   },
   analyticsMonths: {
     flexDirection: "row",
@@ -3674,37 +4790,6 @@ const styles = StyleSheet.create({
   analyticsMonthLabel: {
     color: "#a1a1aa",
     fontSize: 10,
-  },
-  analyticsEngagementHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  analyticsBars: {
-    height: 116,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 8,
-    marginTop: 18,
-  },
-  analyticsBarColumn: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 7,
-  },
-  analyticsBar: {
-    width: "62%",
-    minHeight: 8,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
-    backgroundColor: "#218c58",
-  },
-  analyticsBarLabel: {
-    color: "#a1a1aa",
-    fontSize: 9,
   },
   profileHero: {
     minHeight: 214,
@@ -3833,6 +4918,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingTop: 6,
     paddingBottom: 24,
+  },
+  profileLoginPrompt: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 38,
+    paddingBottom: 56,
+  },
+  profileLoginMessage: {
+    color: "#f5f5f5",
+    fontSize: 20,
+    textAlign: "center",
+  },
+  profileLoginButton: {
+    minWidth: 100,
+    minHeight: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    backgroundColor: "#ef233c",
+  },
+  profileLoginButtonText: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "700",
   },
   profileContentEmpty: {
     width: "100%",
@@ -4019,6 +5130,148 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "transparent",
   },
+  watchPostFooter: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    left: 0,
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "rgba(0,0,0,0.42)",
+    zIndex: 4,
+  },
+  watchMessageButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: "#000000",
+  },
+  watchMessageButtonText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  watchPostProductBadge: {
+    position: "absolute",
+    top: 38,
+    left: 10,
+    zIndex: 5,
+    maxWidth: "78%",
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    padding: 7,
+    borderRadius: 13,
+    backgroundColor: "rgba(0, 0, 0, 0.92)",
+  },
+  watchPostProductImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+  },
+  watchPostProductCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  watchPostProductTitle: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  watchPostProductPrice: {
+    marginTop: 2,
+    color: "#929292",
+    fontSize: 12,
+  },
+  watchPostImagePagination: {
+    position: "absolute",
+    right: 0,
+    bottom: 78,
+    left: 0,
+    zIndex: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  watchPostImageDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.55)",
+  },
+  watchPostImageDotActive: {
+    backgroundColor: "#ffffff",
+  },
+  watchPostAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+  },
+  watchPostAvatarFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#d4d4d8",
+  },
+  watchPostCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  watchPostTitle: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "500",
+  },
+  watchPostUsername: {
+    marginTop: 3,
+    color: "#bebebe",
+    fontSize: 14,
+  },
+  watchVideoTimelineAboveFooter: {
+    bottom: 88,
+  },
+  watchVideoTimeline: {
+    position: "absolute",
+    right: 16,
+    bottom: 57,
+    left: 16,
+    gap: 12,
+    zIndex: 4,
+  },
+  watchVideoTimelineLabels: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  watchVideoTimelineText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "800",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    backgroundColor: "#ffffff57",
+    paddingHorizontal: 4,
+    borderRadius: 3,
+  },
+  watchVideoTimelineTrack: {
+    height: 5,
+    overflow: "hidden",
+    borderRadius: 3,
+    backgroundColor: "#ebebeb80",
+  },
+  watchVideoTimelineFill: {
+    height: "100%",
+    borderRadius: 3,
+    backgroundColor: "#ffffff",
+  },
   watchTopBar: {
     minHeight: 62,
     flexDirection: "row",
@@ -4121,7 +5374,7 @@ const styles = StyleSheet.create({
   },
   watchSideActions: {
     position: "absolute",
-    top: "25%",
+    top: "50%",
     right: 12,
     alignItems: "center",
     gap: 15,
@@ -4131,12 +5384,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   watchSideIcon: {
-    width: 42,
-    height: 42,
+    width: 48,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 22,
-    backgroundColor: "rgba(20, 20, 20, 0.42)",
+    borderRadius: 24,
   },
   watchGiftIcon: {
     backgroundColor: "#000000",
@@ -4150,16 +5402,17 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  watchShadeBottom: {
+  watchVideoLoading: {
     position: "absolute",
-    right: 0,
-    bottom: 0,
-    left: 0,
-    height: "32%",
-    flexDirection: "column",
-  },
-  watchShadeBand: {
-    flex: 1,
+    top: "50%",
+    left: "50%",
+    width: 60,
+    height: 60,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -30,
+    marginLeft: -30,
+    zIndex: 2,
   },
   watchPausedIndicator: {
     position: "absolute",
@@ -4327,14 +5580,6 @@ const styles = StyleSheet.create({
     color: "#000000",
     fontSize: 13,
     fontWeight: "700",
-  },
-  watchTopShareAction: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.37)",
-    borderRadius: 100,
   },
   createSheetOverlay: {
     position: "absolute",

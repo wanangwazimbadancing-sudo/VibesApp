@@ -1,11 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import CreatorCardActions from "./CreatorCardActions";
 import { LoopingVideo } from "./CommonComponents";
 
@@ -28,17 +22,27 @@ export default function LiveCard({
     <>
       <View style={[styles.liveCard, { width: cardWidth }]}>
         <View style={styles.liveImage}>
-          <Image
-            source={trade.thumbnail}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
+          {trade.thumbnail ? (
+            <Image
+              source={
+                typeof trade.thumbnail === "string"
+                  ? { uri: trade.thumbnail }
+                  : trade.thumbnail
+              }
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+            />
+          ) : null}
           {isActive ? (
             <LoopingVideo source={trade.video} style={StyleSheet.absoluteFill} />
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Watch ${trade.host}'s live video and comments`}
+            accessibilityLabel={
+              trade.isProfilePost
+                ? `Watch ${trade.title}`
+                : `Watch ${trade.host}'s live video and comments`
+            }
             onPress={onPress}
             style={StyleSheet.absoluteFill}
           />

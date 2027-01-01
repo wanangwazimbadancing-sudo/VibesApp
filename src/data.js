@@ -180,13 +180,6 @@ export const tabs = [
   { label: "Profile", icon: "person-circle-outline" },
 ];
 
-export const creatorSubscriptionTiers = [
-  { id: "min-vibe", name: "Min Vibe", price: 1 },
-  { id: "common-vibe", name: "Common Vibe", price: 2 },
-  { id: "absolute-vibe", name: "Absolute Vibe", price: 20 },
-  { id: "elite-sub", name: "Elite Sub", price: 150 },
-];
-
 export const createActions = [
   {
     id: "product",

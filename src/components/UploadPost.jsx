@@ -30,7 +30,11 @@ function Preview({ uri }) {
   return <VideoView player={player} style={s.video} contentFit="contain" />;
 }
 
-export default function UploadPost({ initialType = "post", onClose }) {
+export default function UploadPost({
+  initialType = "post",
+  onClose,
+  onPostCreated,
+}) {
   const { session } = useAuth();
   const [step, setStep] = useState(2);
   const [adding, setAdding] = useState(false);
@@ -121,6 +125,7 @@ export default function UploadPost({ initialType = "post", onClose }) {
           throw productError;
         }
       }
+      await onPostCreated?.();
       onClose();
     } catch (error) {
       if (paths.length) await supabase.storage.from("videos").remove(paths);

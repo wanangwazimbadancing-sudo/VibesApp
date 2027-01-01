@@ -72,7 +72,6 @@ const handleGoogleSignIn = async () => {
   }
 };
 
-
   const renderPasswordField = (label,value,onChangeText,isVisible,onToggleVisibility,) => (
     <View style={styles.authField}>
       <Text style={styles.authFieldLabel}>{label}</Text>
@@ -110,7 +109,7 @@ const handleGoogleSignIn = async () => {
   );
 
   return (
-    <SafeAreaView style={styles.authSafeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.authSafeArea} edges={["bottom"]}>
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
       <ScrollView
         style={styles.authScroll}
@@ -118,9 +117,51 @@ const handleGoogleSignIn = async () => {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.authTitle, { marginTop: 0 }]}>
-          {isSignUp ? "Create an account" : "Log in to your account"}
-        </Text>
+        <View style={styles.authHeader}>
+          <Text style={[styles.authTitle, styles.authHeaderTitle]}>
+            {isSignUp ? "Create Account" : "Welcome Back"}
+          </Text>
+          <View style={styles.authModeSwitch}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log in"
+              accessibilityState={{ selected: !isSignUp }}
+              onPress={() => changeMode("login")}
+              style={[
+                styles.authModeButton,
+                !isSignUp && styles.authModeButtonSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.authModeButtonText,
+                  !isSignUp && styles.authModeButtonTextSelected,
+                ]}
+              >
+                Login
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sign up"
+              accessibilityState={{ selected: isSignUp }}
+              onPress={() => changeMode("signup")}
+              style={[
+                styles.authModeButton,
+                isSignUp && styles.authModeButtonSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.authModeButtonText,
+                  isSignUp && styles.authModeButtonTextSelected,
+                ]}
+              >
+                Sign up
+              </Text>
+            </Pressable>
+          </View>
+        </View>
 
         <View style={styles.authForm}>
           <View style={styles.authField}>
@@ -219,30 +260,6 @@ const handleGoogleSignIn = async () => {
           <Ionicons name="logo-google" size={24} color="#ffffff" />
           <Text style={styles.authSocialButtonText}>Sign in with Google</Text>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setStatusMessage("Apple sign-in is not connected yet.")}
-          style={styles.authSocialButton}
-        >
-          <Ionicons name="logo-facebook" size={24} color="#1877F2" />
-          <Text style={styles.authSocialButtonText}>Sign in with Facebook</Text>
-        </Pressable>
-
-        <View style={styles.authFooter}>
-          <Text style={styles.authFooterText}>
-            {isSignUp
-              ? "Already have an account? "
-              : "Don't have an account? "}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => changeMode(isSignUp ? "login" : "signup")}
-          >
-            <Text style={styles.authFooterLink}>
-              {isSignUp ? "Log in" : "Sign up"}
-            </Text>
-          </Pressable>
-        </View>
       </ScrollView>
     </SafeAreaView>
   );

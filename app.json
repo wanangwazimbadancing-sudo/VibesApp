@@ -63,7 +63,8 @@
       ],
       "expo-font",
       "expo-sqlite",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "expo-image"
     ],
     "extra": {
       "router": {

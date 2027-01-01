@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
@@ -11,119 +12,17 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
-
-const initialConversations = [
-  {
-    id: "jack-king",
-    name: "Jack King",
-    initials: "JK",
-    avatarColor: "#e5ded2",
-    preview: "Is the apartment still available?",
-    time: "Now",
-    unread: 1,
-    isContact: true,
-    isOnline: true,
-    messages: [
-      {
-        id: "jack-1",
-        sender: "them",
-        text: "Hi! I'm interested in your property. Is it still available?",
-        time: "12:43 PM",
-      },
-      {
-        id: "jack-2",
-        sender: "me",
-        text: "Yes, it's still available! Would you like to schedule a viewing?",
-        time: "12:45 PM",
-      },
-      {
-        id: "jack-3",
-        sender: "them",
-        text: "Can you meet tomorrow?",
-        time: "12:48 PM",
-      },
-      {
-        id: "jack-4",
-        sender: "them",
-        text: "Please let me know when you're available.",
-        time: "11:50 AM",
-      },
-      {
-        id: "jack-5",
-        sender: "me",
-        text: "Sure.",
-        time: "12:43 PM",
-      },
-    ],
-  },
-  {
-    id: "michael",
-    name: "Michael",
-    initials: "M",
-    avatarColor: "#dfc3b9",
-    preview: "Is the apartment still available?",
-    time: "8:05 PM",
-    unread: 1,
-    isContact: true,
-    isOnline: false,
-    messages: [
-      {
-        id: "michael-1",
-        sender: "them",
-        text: "Is the apartment still available?",
-        time: "8:05 PM",
-      },
-    ],
-  },
-  {
-    id: "patel-g",
-    name: "Patel. G",
-    initials: "PG",
-    avatarColor: "#c7d7de",
-    preview: "A place to slow down.",
-    time: "1 hour ago",
-    unread: 0,
-    isContact: false,
-    isOnline: false,
-    messages: [
-      {
-        id: "patel-1",
-        sender: "them",
-        text: "A place to slow down.",
-        time: "11:20 AM",
-      },
-    ],
-  },
-  {
-    id: "johan-k",
-    name: "Johan. K",
-    initials: "JK",
-    avatarColor: "#d2d7bf",
-    preview: "A place to slow down.",
-    time: "Yesterday",
-    unread: 0,
-    isContact: false,
-    isOnline: false,
-    messages: [
-      {
-        id: "johan-1",
-        sender: "them",
-        text: "A place to slow down.",
-        time: "Yesterday",
-      },
-    ],
-  },
-];
+import { useChat } from "../lib/useChat";
 
 const filters = ["All", "Contacts", "Unknown", "New"];
-const emojiReactions = [
-  { emoji: "❤️", label: "heart" },
-  { emoji: "😂", label: "laugh" },
-  { emoji: "😮", label: "surprise" },
-  { emoji: "😢", label: "sad" },
-  { emoji: "🙏", label: "pray" },
-  { emoji: "👍", label: "thumbs up" },
+const chatEmojis = [
+  "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+  "🥹", "😊", "😍", "🥰", "😘", "😎", "🤔", "😢",
+  "😭", "😡", "🙌", "👏", "🙏", "👍", "👎", "👌",
+  "✌️", "🤝", "💪", "👋", "❤️", "🧡", "💛", "💚",
+  "💙", "💜", "🖤", "💔", "🔥", "🎉", "✨", "💯",
 ];
 
 function Avatar({ conversation, size = 42 }) {
@@ -135,7 +34,14 @@ function Avatar({ conversation, size = 42 }) {
         { backgroundColor: conversation.avatarColor },
       ]}
     >
-      <Text style={styles.avatarText}>{conversation.initials}</Text>
+      {conversation.avatarUrl ? (
+        <Image
+          source={{ uri: conversation.avatarUrl }}
+          style={{ width: size, height: size, borderRadius: size / 2 }}
+        />
+      ) : (
+        <Text style={styles.avatarText}>{conversation.initials}</Text>
+      )}
       {conversation.isOnline ? <View style={styles.onlineDot} /> : null}
     </View>
   );
@@ -147,13 +53,14 @@ export default function MessagesScreen({
   onBack,
   insets,
 }) {
-  const [conversations, setConversations] = useState(initialConversations);
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
   const [draft, setDraft] = useState("");
   const [isEmojiPickerVisible, setIsEmojiPickerVisible] = useState(false);
+  const { height } = useWindowDimensions();
   const messagesScrollRef = useRef(null);
   const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const { conversations, send, markRead } = useChat(query, selectedConversationId);
 
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selectedConversationId,
@@ -166,7 +73,8 @@ export default function MessagesScreen({
       const matchesSearch =
         !searchTerm ||
         conversation.name.toLowerCase().includes(searchTerm) ||
-        conversation.preview.toLowerCase().includes(searchTerm);
+        conversation.preview.toLowerCase().includes(searchTerm) ||
+        conversation.username.toLowerCase().includes(searchTerm);
       const matchesFilter =
         activeFilter === "All" ||
         (activeFilter === "Contacts" && conversation.isContact) ||
@@ -177,35 +85,22 @@ export default function MessagesScreen({
     });
   }, [activeFilter, conversations, query]);
 
+  const unread = selectedConversation?.unread ?? 0;
+
+  useEffect(() => {
+    if (selectedConversationId && unread > 0) markRead(selectedConversationId);
+  }, [selectedConversationId, unread, markRead]);
+
   const sendMessage = async () => {
     const text = draft.trim();
     if (!text || !selectedConversation || isSendingMessage) return;
 
     setIsSendingMessage(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 650));
-      const message = {
-        id: `${selectedConversation.id}-${Date.now()}`,
-        sender: "me",
-        text,
-        time: "Now",
-      };
-
-      setConversations((current) =>
-        current.map((conversation) =>
-          conversation.id === selectedConversation.id
-            ? {
-                ...conversation,
-                preview: text,
-                time: "Now",
-                unread: 0,
-                messages: [...conversation.messages, message],
-              }
-            : conversation,
-        ),
-      );
-      setDraft("");
-      setIsEmojiPickerVisible(false);
+      if (await send(selectedConversation.id, text)) {
+        setDraft("");
+        setIsEmojiPickerVisible(false);
+      }
     } finally {
       setIsSendingMessage(false);
     }
@@ -226,7 +121,7 @@ export default function MessagesScreen({
     return (
       <KeyboardAvoidingView
         style={styles.screen}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={styles.chatHeader}>
           <Pressable
@@ -255,7 +150,6 @@ export default function MessagesScreen({
             messagesScrollRef.current?.scrollToEnd({ animated: true })
           }
         >
-          <Text style={styles.dateDivider}>Today, Jun 14</Text>
           {selectedConversation.messages.map((message) => (
             <View
               key={message.id}
@@ -287,28 +181,13 @@ export default function MessagesScreen({
         <View
           style={[
             styles.composerArea,
-            { paddingBottom: Math.max(insets.bottom, 12) },
+            {
+              paddingBottom: isEmojiPickerVisible
+                ? 0
+                : Math.max(insets.bottom, 12),
+            },
           ]}
         >
-          {isEmojiPickerVisible ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.emojiPicker}
-            >
-              {emojiReactions.map(({ emoji, label }) => (
-                <Pressable
-                  key={label}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Insert ${label} emoji`}
-                  onPress={() => setDraft((current) => `${current}${emoji}`)}
-                  style={styles.emojiOption}
-                >
-                  <Text style={styles.emojiOptionText}>{emoji}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
           <View style={styles.composer}>
             <Pressable
               accessibilityRole="button"
@@ -357,6 +236,47 @@ export default function MessagesScreen({
             </Pressable>
           </View>
         </View>
+        {isEmojiPickerVisible ? (
+          <View
+            style={[
+              styles.emojiPanel,
+              {
+                height: Math.min(height * 0.58, 480),
+                paddingBottom: Math.max(insets.bottom, 12),
+              },
+            ]}
+          >
+            <View style={styles.emojiHeader}>
+              <Text style={styles.emojiTitle}>Emoji</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close emoji picker"
+                onPress={() => setIsEmojiPickerVisible(false)}
+                style={styles.emojiCloseButton}
+              >
+                <Ionicons name="close" size={22} color="#d4d4d8" />
+              </Pressable>
+            </View>
+            <ScrollView
+              contentContainerStyle={styles.emojiGrid}
+              showsVerticalScrollIndicator={false}
+            >
+              {chatEmojis.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Insert ${emoji} emoji`}
+                  onPress={() => {
+                    setDraft((current) => `${current}${emoji}`);
+                  }}
+                  style={styles.emojiOption}
+                >
+                  <Text style={styles.emojiOptionText}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     );
   }
@@ -433,7 +353,7 @@ export default function MessagesScreen({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {conversations.length === 0 ? (
+        {conversations.length === 0 && !query.trim() ? (
           <View style={styles.emptyConversations}>
             <Ionicons name="chatbubbles-outline" size={42} color="#888888" />
             <Text style={styles.emptyConversationsTitle}>No chats yet</Text>
@@ -779,22 +699,47 @@ const styles = {
     borderTopColor: "#262626",
     backgroundColor: "#000000",
   },
-  emojiPicker: {
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginBottom: 8,
-    borderRadius: 18,
-    backgroundColor: "#171717",
+  emojiPanel: {
+    width: "100%",
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#333333",
+    backgroundColor: "#1f1f1f",
   },
-  emojiOption: {
-    width: 40,
-    height: 40,
+  emojiHeader: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: "#333333",
+  },
+  emojiTitle: {
+    color: "#f4f4f5",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  emojiCloseButton: {
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 20,
-    backgroundColor: "#222222",
+  },
+  emojiGrid: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: 0,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  emojiOption: {
+    width: "12.5%",
+    flexShrink: 0,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emojiOptionText: {
     fontSize: 23,

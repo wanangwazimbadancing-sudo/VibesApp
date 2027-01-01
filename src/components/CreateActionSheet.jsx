@@ -29,7 +29,12 @@ import {
 } from "../data";
 import UploadPost from "./UploadPost.jsx";
 
-export default function CreateActionSheet({ onClose, insets, styles }) {
+export default function CreateActionSheet({
+  onClose,
+  onPostCreated,
+  insets,
+  styles,
+}) {
   const { height: windowHeight } = useWindowDimensions();
   const [activeAction, setActiveAction] = useState(null);
   const [form, setForm] = useState({
@@ -512,6 +517,7 @@ export default function CreateActionSheet({ onClose, insets, styles }) {
         <UploadPost
           initialType={activeAction === "product" ? "product" : "post"}
           onClose={onClose}
+          onPostCreated={onPostCreated}
         />
       </Modal>
     );

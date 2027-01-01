@@ -24,9 +24,9 @@ export default function AccountPreferencesScreen({
             styles={styles}
           />
           <ProfileRow
-            icon="chatbubble-outline"
-            label="Messages"
-            onPress={() => onAction("messages")}
+            icon="notifications-outline"
+            label="Notifications"
+            onPress={() => onAction("notifications")}
             styles={styles}
           />
           <ProfileRow
