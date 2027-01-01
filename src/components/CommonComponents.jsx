@@ -34,19 +34,47 @@ export function LoopingVideo({ source, style }) {
   );
 }
 
-export function BottomNavigationTab({ tab, isActive, onPress, styles, brandColor }) {
+export function BottomNavigationTab({
+  tab,
+  isActive,
+  onPress,
+  styles,
+  brandColor,
+  hasUnreadMessages = false,
+}) {
+  const showUnreadDot = tab.label === "Chat" && hasUnreadMessages;
+
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: isActive }}
+      accessibilityLabel={showUnreadDot ? "Chat, unread messages" : tab.label}
       onPress={onPress}
       style={styles.tabButton}
     >
-      <Ionicons
-        name={isActive && tab.activeIcon ? tab.activeIcon : tab.icon}
-        size={24}
-        color={isActive ? brandColor : "#a1a1aa"}
-      />
+      <View style={{ position: "relative" }}>
+        <Ionicons
+          name={isActive && tab.activeIcon ? tab.activeIcon : tab.icon}
+          size={24}
+          color={isActive ? brandColor : "#a1a1aa"}
+        />
+        {showUnreadDot ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              right: -2,
+              width: 9,
+              height: 9,
+              borderWidth: 1,
+              borderColor: "#000000",
+              borderRadius: 5,
+              backgroundColor: "#22c55e",
+            }}
+          />
+        ) : null}
+      </View>
       <Text style={[styles.tabLabel, isActive && styles.activeTabLabel]}>
         {tab.label}
       </Text>

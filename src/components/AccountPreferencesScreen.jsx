@@ -31,7 +31,7 @@ export default function AccountPreferencesScreen({
           />
           <ProfileRow
             icon="shield-checkmark-outline"
-            label="Privacy"
+            label="Privacy and security"
             styles={styles}
           />
           <ProfileRow

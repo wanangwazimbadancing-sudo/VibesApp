@@ -9,6 +9,7 @@ export default function HomePostCard({
   isFavorite,
   onToggleFavorite,
   onPress,
+  onDelete,
   onOpenProfile,
   onOpenProfileModal,
 }) {
@@ -77,6 +78,16 @@ export default function HomePostCard({
             />
           </Pressable>
         ) : null}
+        {onDelete ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${post.caption || "post"}`}
+            onPress={onDelete}
+            style={styles.deleteButton}
+          >
+            <Ionicons name="trash-outline" size={18} color="#f5f5f5" />
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.creatorRow}>
         {post.owner?.id && (onOpenProfileModal || onOpenProfile) ? (
@@ -137,6 +148,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 17,
     backgroundColor: "rgba(0, 0, 0, 0.65)",
+  },
+  deleteButton: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    zIndex: 1,
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    backgroundColor: "rgba(0, 0, 0, 0.72)",
   },
   likeCount: {
     position: "absolute",

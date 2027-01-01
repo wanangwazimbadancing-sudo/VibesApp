@@ -5,24 +5,83 @@ import {
   Image,
   KeyboardAvoidingView,
   Keyboard,
+  Modal,
   Platform,
   Pressable,
   Share,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { useChat } from "../lib/useChat";
+import * as ImagePicker from "expo-image-picker";
+import { Alert } from "react-native";
+import { supabase } from "../lib/supabase";
+import { useAuth } from "../lib/AuthContext";
 
-const filters = ["All", "Contacts", "Unknown", "New"];
-const chatEmojis = [
-  "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
-  "🥹", "😊", "😍", "🥰", "😘", "😎", "🤔", "😢",
-  "😭", "😡", "🙌", "👏", "🙏", "👍", "👎", "👌",
-  "✌️", "🤝", "💪", "👋", "❤️", "🧡", "💛", "💚",
-  "💙", "💜", "🖤", "💔", "🔥", "🎉", "✨", "💯",
+function ChatImage({ path }) {
+  const [url, setUrl] = useState(null);
+  const [isPreviewVisible, setIsPreviewVisible] = useState(false);
+  useEffect(() => {
+    supabase.storage.from("chat-images").createSignedUrl(path, 3600)
+      .then(({ data }) => setUrl(data?.signedUrl ?? null));
+  }, [path]);
+  if (!url) return null;
+
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="View chat image"
+        onPress={() => setIsPreviewVisible(true)}
+        style={styles.chatImagePreviewButton}
+      >
+        <Image source={{ uri: url }} style={styles.chatImagePreview} />
+      </Pressable>
+      <Modal
+        visible={isPreviewVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setIsPreviewVisible(false)}
+      >
+        <View style={styles.chatImageModalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close chat image"
+            onPress={() => setIsPreviewVisible(false)}
+            style={styles.chatImageModalBackdrop}
+          >
+            <Image
+              source={{ uri: url }}
+              resizeMode="contain"
+              style={styles.chatImageModalImage}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close chat image"
+            onPress={() => setIsPreviewVisible(false)}
+            style={styles.chatImageModalClose}
+          >
+            <Ionicons name="close" size={26} color="#ffffff" />
+          </Pressable>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+const filters = ["All", "Unread", "New"];
+const emojiReactions = [
+  { emoji: "❤️", label: "heart" },
+  { emoji: "😂", label: "laugh" },
+  { emoji: "😮", label: "surprise" },
+  { emoji: "😢", label: "sad" },
+  { emoji: "🙏", label: "pray" },
+  { emoji: "👍", label: "thumbs up" },
 ];
 
 function Avatar({ conversation, size = 42 }) {
@@ -56,8 +115,18 @@ export default function MessagesScreen({
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
   const [draft, setDraft] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [messageDialog, setMessageDialog] = useState(null);
+  const { session } = useAuth();
+
+  // leaving a chat cancels an edit
+  useEffect(() => {
+    setEditingId((id) => {
+      if (id) setDraft("");
+      return null;
+    });
+  }, [selectedConversationId]);
   const [isEmojiPickerVisible, setIsEmojiPickerVisible] = useState(false);
-  const { height } = useWindowDimensions();
   const messagesScrollRef = useRef(null);
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const { conversations, send, markRead } = useChat(query, selectedConversationId);
@@ -77,9 +146,8 @@ export default function MessagesScreen({
         conversation.username.toLowerCase().includes(searchTerm);
       const matchesFilter =
         activeFilter === "All" ||
-        (activeFilter === "Contacts" && conversation.isContact) ||
-        (activeFilter === "Unknown" && !conversation.isContact) ||
-        (activeFilter === "New" && conversation.unread > 0);
+        (activeFilter === "Unread" && conversation.unread > 0) ||
+        (activeFilter === "New" && conversation.isNew);
 
       return matchesSearch && matchesFilter;
     });
@@ -97,6 +165,13 @@ export default function MessagesScreen({
 
     setIsSendingMessage(true);
     try {
+      if (editingId) {
+        const { error } = await supabase.rpc("edit_message", { message_id: editingId, new_body: text });
+        if (error) return Alert.alert("Could not edit", error.message);
+        setEditingId(null);
+        setDraft("");
+        return;
+      }
       if (await send(selectedConversation.id, text)) {
         setDraft("");
         setIsEmojiPickerVisible(false);
@@ -104,6 +179,95 @@ export default function MessagesScreen({
     } finally {
       setIsSendingMessage(false);
     }
+  };
+
+  const uploadChatPhoto = async (asset) => {
+    if (!selectedConversation || !session?.user?.id) return;
+    const path = `${session.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setIsSendingMessage(true);
+    try {
+      const file = await (await fetch(asset.uri)).arrayBuffer();
+      if (file.byteLength > 5 * 1024 * 1024) throw new Error("Choose a photo under 5 MB.");
+      const { error: uploadError } = await supabase.storage.from("chat-images")
+        .upload(path, file, { contentType: asset.mimeType || "image/jpeg" });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.from("messages").insert({
+        sender_id: session.user.id,
+        recipient_id: selectedConversation.id,
+        image_path: path,
+      });
+      if (error) {
+        await supabase.storage.from("chat-images").remove([path]);
+        throw error;
+      }
+    } catch (error) {
+      Alert.alert("Photo not sent", error.message);
+    } finally {
+      setIsSendingMessage(false);
+    }
+  };
+
+  const sendPhoto = async () => {
+    if (!selectedConversation) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.6,
+      });
+      if (!result.canceled) await uploadChatPhoto(result.assets[0]);
+    } catch (error) {
+      Alert.alert("Unable to select photo", error.message);
+    }
+  };
+
+  const takePhoto = async () => {
+    if (!selectedConversation) return;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Camera permission required", "Allow camera access to take a chat photo.");
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.6,
+      });
+      if (!result.canceled) await uploadChatPhoto(result.assets[0]);
+    } catch (error) {
+      Alert.alert("Unable to open camera", error.message);
+    }
+  };
+
+  const deleteMessage = async (message) => {
+    setMessageDialog(null);
+    try {
+      const { error } = await supabase.from("messages").delete().eq("id", message.id);
+      if (error) {
+        setMessageDialog({ type: "alert", title: "Could not delete", message: error.message });
+        return;
+      }
+      if (message.imagePath) {
+        const { error: storageError } = await supabase.storage.from("chat-images").remove([message.imagePath]);
+        if (storageError) {
+          setMessageDialog({
+            type: "alert",
+            title: "Message deleted",
+            message: `Could not remove the attached photo: ${storageError.message}`,
+          });
+        }
+      }
+    } catch (error) {
+      setMessageDialog({
+        type: "alert",
+        title: "Could not delete",
+        message: error.message || "Please try again.",
+      });
+    }
+  };
+
+  const showMessageOptions = (message) => {
+    setMessageDialog({ type: "options", message });
   };
 
   const inviteSomeone = () =>
@@ -151,43 +315,64 @@ export default function MessagesScreen({
           }
         >
           {selectedConversation.messages.map((message) => (
-            <View
+            <Pressable
               key={message.id}
+              onLongPress={message.sender === "me" ? () => showMessageOptions(message) : undefined}
               style={[
                 styles.messageGroup,
                 message.sender === "me" && styles.messageGroupOutgoing,
               ]}
             >
-              <View
-                style={[
-                  styles.messageBubble,
-                  message.sender === "me" && styles.messageBubbleOutgoing,
-                ]}
-              >
-                <Text
+              {message.imagePath ? <ChatImage path={message.imagePath} /> : null}
+              {message.text ? (
+                <View
                   style={[
-                    styles.messageText,
-                    message.sender === "me" && styles.messageTextOutgoing,
+                    styles.messageBubble,
+                    message.sender === "me" && styles.messageBubbleOutgoing,
                   ]}
                 >
-                  {message.text}
-                </Text>
-              </View>
-              <Text style={styles.messageTime}>{message.time}</Text>
-            </View>
+                  <Text
+                    style={[
+                      styles.messageText,
+                      message.sender === "me" && styles.messageTextOutgoing,
+                    ]}
+                  >
+                    {message.text}
+                  </Text>
+                </View>
+              ) : null}
+              <Text style={styles.messageTime}>
+                {message.time}{message.edited ? " · edited" : ""}
+              </Text>
+            </Pressable>
           ))}
         </ScrollView>
 
         <View
           style={[
             styles.composerArea,
-            {
-              paddingBottom: isEmojiPickerVisible
-                ? 0
-                : Math.max(insets.bottom, 12),
-            },
+            { paddingBottom: Math.max(insets.bottom, 12) },
           ]}
         >
+          {isEmojiPickerVisible ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.emojiPicker}
+            >
+              {emojiReactions.map(({ emoji, label }) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Insert ${label} emoji`}
+                  onPress={() => setDraft((current) => `${current}${emoji}`)}
+                  style={styles.emojiOption}
+                >
+                  <Text style={styles.emojiOptionText}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
           <View style={styles.composer}>
             <Pressable
               accessibilityRole="button"
@@ -211,17 +396,19 @@ export default function MessagesScreen({
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Attach a file"
+              accessibilityLabel="Send a photo"
+              onPress={sendPhoto}
+              disabled={isSendingMessage}
               style={styles.composerIcon}
             >
-              <Ionicons name="attach-outline" size={19} color="#858585" />
+              <Ionicons name="image-outline" size={19} color="#858585" />
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={draft.trim() ? "Send message" : "Add a photo"}
+              accessibilityLabel={draft.trim() ? "Send message" : "Take a photo"}
               accessibilityState={{ busy: isSendingMessage }}
               disabled={isSendingMessage}
-              onPress={draft.trim() ? sendMessage : undefined}
+              onPress={draft.trim() ? sendMessage : takePhoto}
               style={styles.composerIcon}
             >
               {isSendingMessage ? (
@@ -236,47 +423,71 @@ export default function MessagesScreen({
             </Pressable>
           </View>
         </View>
-        {isEmojiPickerVisible ? (
-          <View
-            style={[
-              styles.emojiPanel,
-              {
-                height: Math.min(height * 0.58, 480),
-                paddingBottom: Math.max(insets.bottom, 12),
-              },
-            ]}
-          >
-            <View style={styles.emojiHeader}>
-              <Text style={styles.emojiTitle}>Emoji</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close emoji picker"
-                onPress={() => setIsEmojiPickerVisible(false)}
-                style={styles.emojiCloseButton}
-              >
-                <Ionicons name="close" size={22} color="#d4d4d8" />
-              </Pressable>
-            </View>
-            <ScrollView
-              contentContainerStyle={styles.emojiGrid}
-              showsVerticalScrollIndicator={false}
+        <Modal
+          visible={Boolean(messageDialog)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setMessageDialog(null)}
+        >
+          <View style={styles.messageDialogOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close message dialog"
+              onPress={() => setMessageDialog(null)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              accessibilityViewIsModal
+              style={styles.messageDialog}
             >
-              {chatEmojis.map((emoji) => (
-                <Pressable
-                  key={emoji}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Insert ${emoji} emoji`}
-                  onPress={() => {
-                    setDraft((current) => `${current}${emoji}`);
-                  }}
-                  style={styles.emojiOption}
-                >
-                  <Text style={styles.emojiOptionText}>{emoji}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+              <Text style={styles.messageDialogTitle}>
+                {messageDialog?.type === "options" ? "Message options" : messageDialog?.title}
+              </Text>
+              {messageDialog?.type === "options" ? (
+                <>
+                  {messageDialog.message.text ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setEditingId(messageDialog.message.id);
+                        setDraft(messageDialog.message.text);
+                        setMessageDialog(null);
+                      }}
+                      style={styles.messageDialogAction}
+                    >
+                      <Text style={styles.messageDialogActionText}>Edit message</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => deleteMessage(messageDialog.message)}
+                    style={styles.messageDialogAction}
+                  >
+                    <Text style={styles.messageDialogDeleteText}>Delete message</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setMessageDialog(null)}
+                    style={styles.messageDialogCancel}
+                  >
+                    <Text style={styles.messageDialogActionText}>Cancel</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.messageDialogBody}>{messageDialog?.message}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setMessageDialog(null)}
+                    style={styles.messageDialogCancel}
+                  >
+                    <Text style={styles.messageDialogActionText}>OK</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
           </View>
-        ) : null}
+        </Modal>
       </KeyboardAvoidingView>
     );
   }
@@ -293,13 +504,6 @@ export default function MessagesScreen({
           <Ionicons name="chevron-back" size={22} color="#f5f5f5" />
         </Pressable>
         <Text style={styles.listTitle}>Messages</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Video messages"
-          style={styles.headerAction}
-        >
-          <Ionicons name="camera-outline" size={20} color="#f5f5f5" />
-        </Pressable>
       </View>
 
       <View style={styles.searchRow}>
@@ -419,6 +623,94 @@ const styles = {
     flex: 1,
     backgroundColor: "#000000",
   },
+  chatImagePreviewButton: {
+    alignSelf: "flex-start",
+    borderRadius: 14,
+  },
+  chatImagePreview: {
+    width: 200,
+    height: 200,
+    marginBottom: 4,
+    borderRadius: 14,
+  },
+  chatImageModalOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.96)",
+  },
+  chatImageModalBackdrop: {
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chatImageModalImage: {
+    width: "100%",
+    height: "100%",
+  },
+  chatImageModalClose: {
+    position: "absolute",
+    top: 48,
+    right: 18,
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 21,
+    backgroundColor: "rgba(32, 32, 32, 0.85)",
+  },
+  messageDialogOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    backgroundColor: "rgba(0, 0, 0, 0.65)",
+  },
+  messageDialog: {
+    width: "100%",
+    maxWidth: 360,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: "#333333",
+    borderRadius: 18,
+    backgroundColor: "#171717",
+  },
+  messageDialogTitle: {
+    marginBottom: 10,
+    color: "#f5f5f5",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  messageDialogBody: {
+    marginBottom: 12,
+    color: "#d4d4d8",
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  messageDialogAction: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#2a2a2a",
+  },
+  messageDialogActionText: {
+    color: "#f5f5f5",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  messageDialogDeleteText: {
+    color: "#f87171",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  messageDialogCancel: {
+    minHeight: 44,
+    justifyContent: "center",
+    marginTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#2a2a2a",
+  },
   listHeader: {
     minHeight: 66,
     flexDirection: "row",
@@ -440,14 +732,6 @@ const styles = {
     color: "#f5f5f5",
     fontSize: 22,
     fontWeight: "600",
-  },
-  headerAction: {
-    width: 38,
-    height: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 19,
-    backgroundColor: "#171717",
   },
   searchRow: {
     flexDirection: "row",
@@ -699,47 +983,22 @@ const styles = {
     borderTopColor: "#262626",
     backgroundColor: "#000000",
   },
-  emojiPanel: {
-    width: "100%",
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#333333",
-    backgroundColor: "#1f1f1f",
-  },
-  emojiHeader: {
-    height: 48,
-    flexDirection: "row",
+  emojiPicker: {
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: "#333333",
-  },
-  emojiTitle: {
-    color: "#f4f4f5",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  emojiCloseButton: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emojiGrid: {
-    width: "100%",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    paddingHorizontal: 0,
-    paddingTop: 8,
-    paddingBottom: 12,
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderRadius: 18,
+    backgroundColor: "#171717",
   },
   emojiOption: {
-    width: "12.5%",
-    flexShrink: 0,
-    height: 42,
+    width: 40,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: "#222222",
   },
   emojiOptionText: {
     fontSize: 23,

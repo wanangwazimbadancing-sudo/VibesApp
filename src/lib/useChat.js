@@ -40,7 +40,7 @@ export function useChat(query, selectedId) {
   useEffect(() => {
     load()
     const channel = supabase.channel(`messages-${Date.now()}-${Math.random()}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, load)
       .subscribe()
     return () => { supabase.removeChannel(channel) }
   }, [load])
@@ -59,28 +59,6 @@ export function useChat(query, selectedId) {
       })
     return () => { stale = true }
   }, [query, me])
-
-  useEffect(() => {
-    if (!me || !selectedId) return undefined
-    let stale = false
-
-    supabase.from('public_profiles').select(PROFILE).eq('id', selectedId).maybeSingle()
-      .then(({ data, error }) => {
-        if (stale) return
-        if (error) {
-          console.error('Failed to load chat recipient profile', error)
-          return
-        }
-        if (data) {
-          setPeople((current) => ({ ...current, [data.id]: data }))
-        }
-      })
-      .catch((error) => {
-        if (!stale) console.error('Failed to load chat recipient profile', error)
-      })
-
-    return () => { stale = true }
-  }, [selectedId, me])
 
   const conversations = useMemo(() => {
     const threads = new Map()
@@ -106,14 +84,16 @@ export function useChat(query, selectedId) {
         avatarColor: '#e5ded2',
         avatarUrl: person.avatar_url,
         username: person.username,
-        preview: thread.at(-1)?.body ?? `@${person.username}`,
+        preview: thread.length ? thread.at(-1).body || '📷 Photo' : `@${person.username}`,
         time: thread.length ? formatTime(thread.at(-1).created_at) : '',
         unread: thread.filter((m) => m.recipient_id === me && !m.read_at).length,
-        isContact: thread.some((m) => m.sender_id === me),
+        isNew: thread.length > 0 && !thread.some((m) => m.sender_id === me),
         messages: thread.map((m) => ({
           id: m.id,
           sender: m.sender_id === me ? 'me' : 'them',
           text: m.body,
+          imagePath: m.image_path,
+          edited: Boolean(m.edited_at),
           time: formatTime(m.created_at),
         })),
       }

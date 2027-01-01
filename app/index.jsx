@@ -57,7 +57,6 @@ export default function Home() {
   const { session, loading } = useAuth();
   const [activeTab, setActiveTab] = useState("Home");
   const [authMode, setAuthMode] = useState("login");
-  const [showOnboarding, setShowOnboarding] = useState(true);
   const [showAuth, setShowAuth] = useState(false);
   const [authEmail, setAuthEmail] = useState("");
   const [showProfileSettings, setShowProfileSettings] = useState(false);
@@ -65,6 +64,8 @@ export default function Home() {
   const [showAccountPreferences, setShowAccountPreferences] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState("videos");
+  const [postToDelete, setPostToDelete] = useState(null);
+  const [isDeletingPost, setIsDeletingPost] = useState(false);
   const [showProfilePhoto, setShowProfilePhoto] = useState(false);
   const [confirmationType, setConfirmationType] = useState(null);
   const [showProfileAnalytics, setShowProfileAnalytics] = useState(false);
@@ -75,6 +76,7 @@ export default function Home() {
   const [showMessages, setShowMessages] = useState(false);
   const [selectedMessageConversationId, setSelectedMessageConversationId] =
     useState(null);
+  const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const [selectedPublicProfileId, setSelectedPublicProfileId] = useState(null);
   const [selectedPublicProfileModalId, setSelectedPublicProfileModalId] =
     useState(null);
@@ -135,6 +137,43 @@ export default function Home() {
   const videoCacheAnchorIndexRef = useRef(0);
   const splashOpacity = useRef(new Animated.Value(0)).current;
   const splashScale = useRef(new Animated.Value(0.82)).current;
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setHasUnreadMessages(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const refreshUnread = async () => {
+      const { count, error } = await supabase.from("messages")
+        .select("id", { count: "exact", head: true })
+        .eq("recipient_id", userId)
+        .is("read_at", null);
+      if (error) {
+        console.error("Could not load unread message indicator", error);
+        return;
+      }
+      if (!cancelled) setHasUnreadMessages((count ?? 0) > 0);
+    };
+
+    refreshUnread();
+    const channel = supabase.channel(`unread-messages-${userId}`)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "messages",
+        filter: `recipient_id=eq.${userId}`,
+      }, refreshUnread)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") refreshUnread();
+      });
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [session?.user?.id]);
   const openSubscriptionDialog = useCallback(
     () => setIsSubscriptionDialogVisible(true),
     [],
@@ -522,6 +561,50 @@ const refreshAfterPostCreated = useCallback(async () => {
   await Promise.all([refreshProfileContent(), refreshHomeContent()]);
 }, [refreshHomeContent, refreshProfileContent]);
 
+const deleteProfilePost = async () => {
+  if (!postToDelete || !session || isDeletingPost) return;
+
+  setIsDeletingPost(true);
+  try {
+    const { data: deletedPost, error } = await supabase
+      .from("videos")
+      .delete()
+      .eq("id", postToDelete.id)
+      .eq("owner_id", session.user.id)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!deletedPost) {
+      throw new Error("This post could not be found or you cannot delete it.");
+    }
+
+    setProfilePosts((current) =>
+      current.filter((post) => post.id !== deletedPost.id),
+    );
+    setHomePosts((current) =>
+      current.filter((post) => post.id !== deletedPost.id),
+    );
+    setTrendingPosts((current) =>
+      current.filter((post) => post.id !== deletedPost.id),
+    );
+    setFavoriteTrades((current) => {
+      const next = new Set(current);
+      next.delete(deletedPost.id);
+      return next;
+    });
+    if (selectedHomePost?.id === deletedPost.id) {
+      setSelectedHomePost(null);
+      setSelectedPostNavigation([]);
+    }
+    setPostToDelete(null);
+    await Promise.all([refreshProfileContent(), refreshHomeContent()]);
+  } catch (error) {
+    Alert.alert("Unable to delete post", error.message || "Please try again.");
+  } finally {
+    setIsDeletingPost(false);
+  }
+};
+
 const postsByCategory = useMemo(
   () =>
     homePosts.reduce((groups, post) => {
@@ -542,7 +625,6 @@ useEffect(() => {
     setBio("");
     return;
   }
-  setShowOnboarding(false);
   setShowAuth(false);
   setProfileEmail(session.user.email);
 
@@ -2023,6 +2105,11 @@ const pickAvatar = async () => {
                         return next;
                       })
                     }
+                    onDelete={
+                      profileContentTab === "videos"
+                        ? () => setPostToDelete(item.post)
+                        : undefined
+                    }
                     onPress={() => {
                       setActiveVideo(null);
                       setSelectedTrade(null);
@@ -2133,7 +2220,7 @@ const pickAvatar = async () => {
 
   if (isClearingVideoCache) {
     return (
-      <View style={styles.splashScreen}>
+      <View style={[styles.splashScreen, styles.splashLoadingScreen]}>
         <StatusBar barStyle="light-content" backgroundColor="#000000" />
         <ActivityIndicator size="large" color={BRAND_COLOR} />
       </View>
@@ -2278,21 +2365,34 @@ const pickAvatar = async () => {
   }
 
   if (showSplash || loading) {
+    const splashLogoSize = Math.min(190, viewportWidth * 0.54);
+
     return (
       <View style={styles.splashScreen}>
-        <StatusBar barStyle="light-content" backgroundColor="#000000" />
-        <Animated.Image
-          accessibilityLabel="Naa logo"
-          source={require("../assets/naa-logo.png")}
-          resizeMode="contain"
+        <StatusBar hidden />
+        <Animated.View
           style={[
-            styles.splashLogo,
+            styles.splashContent,
             {
+              paddingTop: Math.max(48, viewportHeight * 0.095),
               opacity: splashOpacity,
               transform: [{ scale: splashScale }],
             },
           ]}
-        />
+        >
+          <Image
+            accessibilityLabel="Naa logo"
+            source={require("../assets/naa-logo.png")}
+            resizeMode="contain"
+            style={[
+              styles.splashLogo,
+              { width: splashLogoSize, height: splashLogoSize },
+            ]}
+          />
+          <Text style={styles.splashTitle}>
+            {"Discover\ntrending\nstyles"}
+          </Text>
+        </Animated.View>
       </View>
     );
   }
@@ -2307,69 +2407,6 @@ const pickAvatar = async () => {
         userId={session.user.id}
         onDone={() => setProfile((p) => ({ ...p, onboarded: true }))}
       />
-    );
-  }
-
-  if (showOnboarding) {
-    return (
-      <View style={styles.onboardingScreen}>
-        <SafeAreaView
-          style={styles.onboardingSafeArea}
-          edges={["top", "bottom"]}
-        >
-          <StatusBar
-            barStyle="light-content"
-            backgroundColor="#000000"
-          />
-          <View style={styles.onboardingContent}>
-            <View style={styles.onboardingCopy}>
-              <Image
-                source={require("../assets/naa-logo.png")}
-                resizeMode="contain"
-                accessibilityLabel="Naa logo"
-                style={styles.onboardingLogo}
-              />
-              <Text style={styles.onboardingTitle}>
-                Discover{"\n"}trending styles
-              </Text>
-              <Text style={styles.onboardingTagline}>
-                Find your next favorite, connect with creators, and trade live.
-              </Text>
-              <Text style={styles.onboardingLegal}>
-                By continuing, you agree to our{" "}
-                <Text style={styles.onboardingLegalLink}>Privacy Policy</Text>
-                {" & "}
-                <Text style={styles.onboardingLegalLink}>Terms of Service</Text>
-              </Text>
-            </View>
-
-            <View style={styles.onboardingActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Get started"
-                onPress={() => {
-                  setAuthMode("signup");
-                  setShowOnboarding(false);
-                  setShowAuth(true);
-                }}
-                style={styles.onboardingPrimaryButton}
-              >
-                <Text style={styles.onboardingPrimaryButtonText}>Start</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowOnboarding(false)}
-                style={styles.onboardingGuestButton}
-              >
-                <Text style={styles.onboardingGuestButtonText}>
-                  Continue as a guest
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </SafeAreaView>
-      </View>
     );
   }
 
@@ -2604,6 +2641,7 @@ const pickAvatar = async () => {
                 isActive={activeTab === tab.label}
                 styles={styles}
                 brandColor={BRAND_COLOR}
+                hasUnreadMessages={hasUnreadMessages}
                 onPress={() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
@@ -2631,6 +2669,7 @@ const pickAvatar = async () => {
                 isActive={activeTab === tab.label}
                 styles={styles}
                 brandColor={BRAND_COLOR}
+                hasUnreadMessages={hasUnreadMessages}
                 onPress={() => {
                   setActiveTab(tab.label);
                   setShowProfileSettings(false);
@@ -2822,6 +2861,56 @@ const pickAvatar = async () => {
                 >
                   <Text style={styles.accountConfirmationYesText}>
                     {confirmationType === "delete" ? "Delete" : "Yes"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+        <Modal
+          visible={postToDelete !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            if (!isDeletingPost) setPostToDelete(null);
+          }}
+        >
+          <View style={styles.accountConfirmationOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel post deletion"
+              disabled={isDeletingPost}
+              onPress={() => setPostToDelete(null)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.accountConfirmationDialog}>
+              <Text style={styles.accountConfirmationMessage}>
+                Delete this post? This cannot be undone.
+              </Text>
+              <View style={styles.accountConfirmationActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isDeletingPost}
+                  onPress={() => setPostToDelete(null)}
+                  style={[
+                    styles.accountConfirmationButton,
+                    styles.accountConfirmationBackButton,
+                  ]}
+                >
+                  <Text style={styles.accountConfirmationBackText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: isDeletingPost }}
+                  disabled={isDeletingPost}
+                  onPress={deleteProfilePost}
+                  style={[
+                    styles.accountConfirmationButton,
+                    styles.accountConfirmationYesButton,
+                  ]}
+                >
+                  <Text style={styles.accountConfirmationYesText}>
+                    {isDeletingPost ? "Deleting..." : "Delete"}
                   </Text>
                 </Pressable>
               </View>
@@ -3243,10 +3332,13 @@ const styles = StyleSheet.create({
   },
   splashScreen: {
     flex: 1,
+    justifyContent: "center",
     width: "100%",
     alignItems: "center",
-    justifyContent: "center",
     backgroundColor: "#000000",
+  },
+  splashLoadingScreen: {
+    justifyContent: "center",
   },
   safeArea: {
     flex: 1,
@@ -3254,89 +3346,21 @@ const styles = StyleSheet.create({
     backgroundColor: "#000000",
   },
   splashLogo: {
-    width: 220,
-    height: 220,
+    width: 190,
+    height: 190,
   },
-  onboardingScreen: {
-    flex: 1,
-    overflow: "hidden",
-    backgroundColor: "#000000",
-  },
-  onboardingSafeArea: {
-    flex: 1,
-    backgroundColor: "transparent",
-  },
-  onboardingContent: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    paddingHorizontal: 28,
-    paddingBottom: 8,
-  },
-  onboardingCopy: {
-    alignItems: "center",
+  splashContent: {
     width: "100%",
-    marginBottom: 26,
+    alignItems: "center",
   },
-  onboardingLogo: {
-    width: 200,
-    height: 200,
-    marginBottom: 28,
-  },
-  onboardingTitle: {
+  splashTitle: {
+    marginTop: 25,
     color: "#ffffff",
     fontFamily: "serif",
-    fontSize: 48,
     fontStyle: "italic",
-    lineHeight: 50,
+    fontSize: 40,
+    lineHeight: 48,
     textAlign: "center",
-    letterSpacing: -1,
-  },
-  onboardingTagline: {
-    maxWidth: 310,
-    marginTop: 12,
-    color: "#f0f0f0",
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  onboardingActions: {
-    width: "100%",
-    alignItems: "center",
-  },
-  onboardingLegal: {
-    marginTop: 22,
-    color: "#d4d4d4",
-    fontSize: 10,
-    lineHeight: 15,
-    textAlign: "center",
-  },
-  onboardingLegalLink: {
-    color: "#ffffff",
-    textDecorationLine: "underline",
-  },
-  onboardingPrimaryButton: {
-    width: "100%",
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 32,
-    backgroundColor: "#ffffff",
-  },
-  onboardingPrimaryButtonText: {
-    color: "#111111",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  onboardingGuestButton: {
-    minHeight: 42,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 5,
-  },
-  onboardingGuestButtonText: {
-    color: "#e5e5e5",
-    fontSize: 13,
   },
   topBar: {
     height: 54,
